@@ -46,7 +46,7 @@
     { id: "zbr-customPrompt", key: "customPrompt", type: "string", def: "" },
     { id: "zbr-targetLang", key: "targetLang", type: "string", def: "zh-CN" },
     { id: "zbr-outputFormat", key: "outputFormat", type: "menulist", def: "pdf" },
-    { id: "zbr-fontSize", key: "fontSize", type: "int", def: 17 },
+    { id: "zbr-fontSize", key: "fontSize", type: "int", def: 16 },
     { id: "zbr-browserPath", key: "browserPath", type: "string", def: "" },
     { id: "zbr-renameToZh", key: "renameToZh", type: "bool", def: true },
   ];

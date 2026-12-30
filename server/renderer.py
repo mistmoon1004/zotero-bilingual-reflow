@@ -832,7 +832,7 @@ def render_bilingual_html(
     --zh-dot: #c8cdd4;
     --muted: #8a9099;
     --border: #ededf0;
-    --font-size: 17px;
+    --font-size: 16px;
   }}
   [data-theme="sepia"] {{
     --bg: #faf6ee;
@@ -1042,7 +1042,7 @@ def render_bilingual_html(
 {body_html}
 </div>
 <script>
-  let curSize = 17;
+  let curSize = 16;
   function setMode(m) {{
     document.body.className = 'mode-' + m;
     ['both','en','zh'].forEach(k => document.getElementById('btn-' + k).classList.toggle('active', k === m));

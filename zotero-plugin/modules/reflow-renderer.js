@@ -259,7 +259,7 @@ var ZBRRenderer = (function () {
   }
 
   function renderHtml(title, blocks, imageMap = {}, opts = {}) {
-    const fontSize = Number(opts.fontSize || 17) || 17;
+    const fontSize = Number(opts.fontSize || 16) || 16;
     const parts = [];
 
     for (const blk of blocks) {

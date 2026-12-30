@@ -87,7 +87,7 @@
 | **Model / Force OCR** | `vlm` / 关闭 | 可选 `vlm` 或 `pipeline`；扫描版 PDF 可勾选强制 OCR |
 | **Engine** | `google` | 默认 `google` 免 Key 直接使用；也可切到 `openai` 填写自定义兼容接口与 Prompt |
 | **Output Format** | `pdf` | 支持 `PDF`、`HTML`（自带双语/护眼/暗色切换）或 `PDF + HTML` |
-| **Base Font Size** | `17` | 正文基础字号（12–24 px） |
+| **Base Font Size** | `16` | 正文基础字号（12–24 px，默认采用 W3C 标准 16px） |
 | **Use translated title** | 开启 | 导出附件自动使用译文标题命名 |
 
 ---

@@ -168,7 +168,7 @@ async function runCloudPipeline(info, progress) {
   // 3. Render single-column bilingual HTML
   onProgress(84, t("正在生成单栏双语排版 HTML...", "Rendering bilingual reflow HTML..."));
   const htmlContent = ZBRRenderer.renderHtml(titleEn, blocks, images, {
-    fontSize: getPref("fontSize", 17),
+    fontSize: getPref("fontSize", 16),
   });
 
   let titleZh = "";
@@ -190,7 +190,8 @@ async function runCloudPipeline(info, progress) {
   tmpDir.append(`zbr_out_${Date.now()}`);
   if (!tmpDir.exists()) tmpDir.create(Components.interfaces.nsIFile.DIRECTORY_TYPE, 0o755);
 
-  const htmlPath = PathUtils.join(tmpDir.path, `${safeStem}.html`);
+  // Use ASCII temp filenames for headless browser CLI compatibility; Zotero attachment gets full translated title
+  const htmlPath = PathUtils.join(tmpDir.path, "reflow.html");
   await IOUtils.writeUTF8(htmlPath, htmlContent);
 
   const outputFormat = String(getPref("outputFormat", "pdf") || "pdf").toLowerCase();
@@ -202,7 +203,7 @@ async function runCloudPipeline(info, progress) {
       await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
     } else {
       onProgress(88, t("正在导出高清晰度双语 PDF...", "Exporting bilingual PDF..."));
-      const pdfPath = PathUtils.join(tmpDir.path, `${safeStem}.pdf`);
+      const pdfPath = PathUtils.join(tmpDir.path, "reflow.pdf");
       await ZBRPdfExporter.htmlToPdf(htmlPath, pdfPath, browserPath);
       onProgress(94, t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF..."));
       await attachOutputFile(info, pdfPath, baseTitle);

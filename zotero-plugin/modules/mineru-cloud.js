@@ -32,6 +32,41 @@ var ZBRMinerUCloud = (function () {
     return "image/png";
   }
 
+  function getFetch() {
+    if (typeof fetch === "function") return fetch;
+    const win = typeof Zotero !== "undefined" && Zotero.getMainWindow ? Zotero.getMainWindow() : null;
+    if (win && typeof win.fetch === "function") return win.fetch.bind(win);
+    throw new Error("fetch API is unavailable in this Zotero environment.");
+  }
+
+  function readAllBytes(istream) {
+    const bstream = Components.classes["@mozilla.org/binaryinputstream;1"]
+      .createInstance(Components.interfaces.nsIBinaryInputStream);
+    bstream.setInputStream(istream);
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const avail = bstream.available();
+        if (avail <= 0) break;
+        const arr = bstream.readByteArray(avail);
+        const u8 = new Uint8Array(arr);
+        chunks.push(u8);
+        total += u8.length;
+      }
+    } finally {
+      bstream.close();
+      istream.close();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.length;
+    }
+    return merged;
+  }
+
   function extractZip(zipFile) {
     const zr = Components.classes["@mozilla.org/libjar/zip-reader;1"]
       .createInstance(Components.interfaces.nsIZipReader);
@@ -49,18 +84,7 @@ var ZBRMinerUCloud = (function () {
         const isImg = /\.(png|jpe?g|webp|svg)$/i.test(lower);
         if (!isMd && !isImg) continue;
 
-        const istream = zr.getInputStream(entryName);
-        const bstream = Components.classes["@mozilla.org/binaryinputstream;1"]
-          .createInstance(Components.interfaces.nsIBinaryInputStream);
-        bstream.setInputStream(istream);
-        const avail = istream.available();
-        const bytes = new Uint8Array(avail);
-        if (avail > 0) {
-          const raw = bstream.readByteArray(avail);
-          bytes.set(raw);
-        }
-        bstream.close();
-        istream.close();
+        const bytes = readAllBytes(zr.getInputStream(entryName));
 
         if (isMd && bytes.length > mdText.length) {
           mdText = new TextDecoder("utf-8").decode(bytes);
@@ -132,8 +156,9 @@ var ZBRMinerUCloud = (function () {
 
     // Step 2: PUT raw PDF bytes to OSS presigned URL (NO Authorization or extra headers!)
     onProgress?.(20, `正在上传 PDF 到 MinerU 云端：${fileName}...`);
+    const _fetch = getFetch();
     const pdfBytes = await IOUtils.read(pdfPath);
-    const putResp = await fetch(uploadUrl, {
+    const putResp = await _fetch(uploadUrl, {
       method: "PUT",
       body: pdfBytes,
     });
@@ -183,7 +208,7 @@ var ZBRMinerUCloud = (function () {
 
     // Step 4: Download result zip and extract Markdown + images
     onProgress?.(58, "正在下载 MinerU 解析结果（Markdown 与插图）...");
-    const zipResp = await fetch(zipUrl);
+    const zipResp = await _fetch(zipUrl);
     if (!zipResp.ok) {
       throw new Error(`下载 MinerU 解析结果失败 (HTTP ${zipResp.status})`);
     }
