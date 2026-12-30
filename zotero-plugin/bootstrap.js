@@ -2,9 +2,9 @@
 
 const PREF_PREFIX = "extensions.zotero-bilingual-reflow.";
 const MENU_ID = "zotero-bilingual-reflow-menuitem";
+const PREF_PANE_ID = "zotero-bilingual-reflow-prefs";
 let PLUGIN_ID = "zotero-bilingual-reflow@github.com";
 let PLUGIN_ROOT_URI = "";
-let PREF_PANE_ID = null;
 
 function isZh() {
   try {
@@ -382,7 +382,7 @@ function removeMenuItem(win) {
   if (mi) mi.remove();
 }
 
-function startup({ id, version, rootURI }, reason) {
+async function startup({ id, version, rootURI }, reason) {
   PLUGIN_ID = id || PLUGIN_ID;
   PLUGIN_ROOT_URI = rootURI || "";
   log(`Startup v${version}`);
@@ -395,7 +395,11 @@ function startup({ id, version, rootURI }, reason) {
 
   try {
     if (Zotero.PreferencePanes && Zotero.PreferencePanes.register) {
-      PREF_PANE_ID = Zotero.PreferencePanes.register({
+      try {
+        Zotero.PreferencePanes.unregister(PREF_PANE_ID);
+      } catch (e) {}
+      await Zotero.PreferencePanes.register({
+        id: PREF_PANE_ID,
         pluginID: PLUGIN_ID,
         src: `${PLUGIN_ROOT_URI}preferences.xhtml`,
         scripts: [`${PLUGIN_ROOT_URI}preferences.js`],
@@ -423,9 +427,8 @@ function onMainWindowUnload({ window }) {
 function shutdown({ id, version, rootURI }, reason) {
   log(`Shutdown v${version}`);
   try {
-    if (PREF_PANE_ID && Zotero.PreferencePanes && Zotero.PreferencePanes.unregister) {
+    if (Zotero.PreferencePanes && Zotero.PreferencePanes.unregister) {
       Zotero.PreferencePanes.unregister(PREF_PANE_ID);
-      PREF_PANE_ID = null;
     }
   } catch (e) {}
 

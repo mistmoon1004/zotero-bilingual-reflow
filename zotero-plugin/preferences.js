@@ -51,8 +51,6 @@
     { id: "zbr-renameToZh", key: "renameToZh", type: "bool", def: true },
   ];
 
-  let initialized = false;
-
   function getPref(key, def) {
     const val = Zotero.Prefs.get(PREF_PREFIX + key, true);
     return val === undefined ? def : val;
@@ -320,10 +318,9 @@
   }
 
   function init() {
-    if (initialized) return;
     const root = document.getElementById("zbr-prefs-root");
-    if (!root) return;
-    initialized = true;
+    if (!root || root.dataset.zbrInit === "1") return;
+    root.dataset.zbrInit = "1";
 
     for (const f of FIELDS) {
       const el = document.getElementById(f.id);
