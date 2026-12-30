@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/mistmoon1004/zotero-bilingual-reflow?style=flat-square&color=2563eb)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases)
 [![License](https://img.shields.io/github/license/mistmoon1004/zotero-bilingual-reflow?style=flat-square)](LICENSE)
 
-**在 Zotero 中右键一键将英文论文重排为单栏中英双语 PDF，并自动按中文标题挂回原文献子附件。**
+**在 Zotero 中右键一键将英文论文重排为单栏中英双语 PDF，适合平板与小屏阅读。**
 
 📦 [下载最新版插件 (.xpi)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) · 📄 [完整全文样张 PDF（Attention Is All You Need）](docs/sample-attention-bilingual-reflow.pdf) · 🔗 [原版 arXiv PDF 对照](https://arxiv.org/pdf/1706.03762.pdf)
 
@@ -22,7 +22,7 @@
 
 - 论文里的**插图、双语图注、表格和独立公式**都会保留（公式用 KaTeX 或从原 PDF 360 DPI 裁切，行内公式翻译前占位保护）。
 - 翻译支持 **OpenAI 兼容接口**（DeepSeek、OpenAI、SiliconFlow、本地 Ollama 等），也自带免费的 Google / MyMemory 兜底，带本地缓存不重复翻。
-- 转完自动按中文标题命名，挂到原条目下（单独的 PDF 也会留在原分类里），Zotero 同步后 iPad 直接就能看。
+- 转完自动挂回原条目下，Zotero 同步后 iPad 直接就能看。
 
 <details>
 <summary>点击查看更多排版细节（公式卡片、双语列表）</summary>

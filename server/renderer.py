@@ -373,11 +373,15 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
                 blocks.append({"kind": "equation", "text": htext})
                 i += 1
                 continue
-            # Emails / author names misclassified as headings -> skip translation
+            # Emails / author names misclassified as headings -> render as compact metadata line
             is_author_or_email = bool("@" in htext or re.search(r"<sup>[∗*†‡]</sup>", htext))
+            if is_author_or_email:
+                blocks.append({"kind": "meta", "text": htext, "skip_tr": True})
+                i += 1
+                continue
             if re.match(r"^references$", re.sub(r"\*", "", htext).strip(), re.I):
                 in_references = True
-            blocks.append({"kind": "heading", "level": level, "text": htext, "skip_tr": in_references or is_author_or_email})
+            blocks.append({"kind": "heading", "level": level, "text": htext, "skip_tr": in_references})
             i += 1
             continue
 
@@ -472,6 +476,8 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
             if clean_cmp == "References":
                 in_references = True
             blocks.append({"kind": "heading", "level": 2, "text": clean_cmp, "skip_tr": False})
+        elif "@" in clean_cmp and not in_references:
+            blocks.append({"kind": "meta", "text": text, "skip_tr": True})
         else:
             blocks.append({"kind": "paragraph", "text": text, "skip_tr": skip_tr})
 
@@ -782,6 +788,9 @@ def render_bilingual_html(
             zh = escape_html_keep_math(blk.get("zh", ""))
             zh_html = f'<div class="para-zh zh-block">• {zh}</div>' if zh else ""
             parts.append(f'<div class="bullet-pair"><div class="para-en en-block">• {en}</div>{zh_html}</div>')
+        elif kind == "meta":
+            en = escape_html_keep_math(blk["text"])
+            parts.append(f'<div class="meta-line">{en}</div>')
         elif kind == "caption":
             en = escape_html_keep_math(blk["text"])
             zh = escape_html_keep_math(blk.get("zh", ""))
@@ -929,6 +938,13 @@ def render_bilingual_html(
     color: var(--zh-text);
   }}
   .para-pair, .bullet-pair {{ margin: 0 0 26px; }}
+  .meta-line {{
+    margin: 0 0 6px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.86em;
+    line-height: 1.48;
+    color: var(--muted);
+  }}
   .bullet-pair {{ padding-left: 16px; margin-bottom: 18px; }}
   .para-en {{
     font-family: Georgia, "Times New Roman", "Noto Serif", serif;
