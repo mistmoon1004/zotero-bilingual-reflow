@@ -10,7 +10,7 @@
 
 **在 Zotero 中右键一键将英文论文重排为单栏中英双语 PDF，适合平板与小屏阅读。**
 
-📦 [下载最新版插件 (.xpi)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) · 📄 [完整全文样张 PDF（Attention Is All You Need）](docs/sample-attention-bilingual-reflow.pdf) · 🔗 [原版 arXiv PDF 对照](https://arxiv.org/pdf/1706.03762.pdf)
+[下载插件 (.xpi)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) · [全文样张](docs/sample-attention-bilingual-reflow.pdf) · [原版论文](https://arxiv.org/pdf/1706.03762.pdf)
 
 <img src="docs/demo-comparison.png" alt="原版 PDF 与单栏双语重排效果对比" width="840" />
 
