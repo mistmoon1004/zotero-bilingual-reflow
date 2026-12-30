@@ -108,11 +108,12 @@ var ZBRTranslator = (function () {
       const trimmed = (text || "").trim();
       if (!trimmed) return "";
       const { protectedText, store } = protectInlineMath(trimmed);
-      const key = simpleHash(`${this.provider}|${this.provider === "openai" ? this.model : ""}|${this.targetLang}|${protectedText}`);
+      const isLlm = this.provider && this.provider !== "google";
+      const key = simpleHash(`${this.provider}|${isLlm ? this.model : ""}|${this.targetLang}|${protectedText}`);
 
       let zhProt = this.cache[key] || "";
       if (!zhProt) {
-        if (this.provider === "openai") {
+        if (isLlm) {
           zhProt = await this._translateOpenAI(protectedText);
         }
         if (!zhProt) {

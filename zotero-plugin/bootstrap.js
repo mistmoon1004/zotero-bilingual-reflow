@@ -276,10 +276,11 @@ async function runLocalServerPipeline(info, progress) {
   progress.setProgress(30);
   progress.setText(t(`本地 MinerU 正在解析并翻译：${info.att.getDisplayTitle()}...`, `Parsing & translating locally...`));
 
+  const rawTranslator = String(getPref("translator", "google") || "google").toLowerCase();
   const payload = {
     pdf_path: info.path,
     pages: "all",
-    translator: getPref("translator", "google"),
+    translator: rawTranslator === "google" ? "google" : "openai",
     llm_api_base: getPref("llmApiBase", "https://api.deepseek.com/v1"),
     llm_api_key: getPref("llmApiKey", ""),
     llm_model: getPref("llmModel", "deepseek-chat"),
