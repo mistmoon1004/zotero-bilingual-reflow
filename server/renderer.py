@@ -791,24 +791,21 @@ def render_bilingual_html(
     body_html = "\n".join(parts)
     esc_title = html.escape(title)
 
+    local_katex = (Path(__file__).resolve().parent.parent / "zotero-plugin" / "vendor" / "katex")
+    if (local_katex / "katex.min.js").exists():
+        katex_base = local_katex.as_uri()
+        auto_render_url = f"{katex_base}/auto-render.min.js"
+    else:
+        katex_base = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist"
+        auto_render_url = f"{katex_base}/contrib/auto-render.min.js"
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{esc_title} — Bilingual Reflow</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
-        onload="renderMathInElement(document.body, {{
-          delimiters: [
-            {{left: '$$', right: '$$', display: true}},
-            {{left: '$', right: '$', display: false}},
-            {{left: '\\\\(', right: '\\\\)', display: false}},
-            {{left: '\\\\[', right: '\\\\]', display: true}}
-          ],
-          throwOnError: false
-        }});"></script>
+<link rel="stylesheet" href="{katex_base}/katex.min.css" />
 <style>
   :root {{
     --bg: #ffffff;
@@ -963,9 +960,8 @@ def render_bilingual_html(
     background: var(--eq-bg);
     border-radius: 10px;
     overflow-x: auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: block;
+    text-align: center;
     font-size: 1.02em;
   }}
   .eq-card img {{
@@ -1027,7 +1023,20 @@ def render_bilingual_html(
 <div class="container">
 {body_html}
 </div>
+<script src="{katex_base}/katex.min.js"></script>
+<script src="{auto_render_url}"></script>
 <script>
+  if (typeof renderMathInElement === 'function') {{
+    renderMathInElement(document.body, {{
+      delimiters: [
+        {{left: '$$', right: '$$', display: true}},
+        {{left: '$', right: '$', display: false}},
+        {{left: '\\\\(', right: '\\\\)', display: false}},
+        {{left: '\\\\[', right: '\\\\]', display: true}}
+      ],
+      throwOnError: false
+    }});
+  }}
   let curSize = 16;
   function setMode(m) {{
     document.body.className = 'mode-' + m;

@@ -111,6 +111,55 @@ function sanitizeFileName(name) {
     .slice(0, 80) || "bilingual_reflow";
 }
 
+const KATEX_FILES = [
+  "katex.min.css",
+  "katex.min.js",
+  "auto-render.min.js",
+  "fonts/KaTeX_AMS-Regular.woff2",
+  "fonts/KaTeX_Caligraphic-Bold.woff2",
+  "fonts/KaTeX_Caligraphic-Regular.woff2",
+  "fonts/KaTeX_Fraktur-Bold.woff2",
+  "fonts/KaTeX_Fraktur-Regular.woff2",
+  "fonts/KaTeX_Main-Bold.woff2",
+  "fonts/KaTeX_Main-BoldItalic.woff2",
+  "fonts/KaTeX_Main-Italic.woff2",
+  "fonts/KaTeX_Main-Regular.woff2",
+  "fonts/KaTeX_Math-BoldItalic.woff2",
+  "fonts/KaTeX_Math-Italic.woff2",
+  "fonts/KaTeX_SansSerif-Bold.woff2",
+  "fonts/KaTeX_SansSerif-Italic.woff2",
+  "fonts/KaTeX_SansSerif-Regular.woff2",
+  "fonts/KaTeX_Script-Regular.woff2",
+  "fonts/KaTeX_Size1-Regular.woff2",
+  "fonts/KaTeX_Size2-Regular.woff2",
+  "fonts/KaTeX_Size3-Regular.woff2",
+  "fonts/KaTeX_Size4-Regular.woff2",
+  "fonts/KaTeX_Typewriter-Regular.woff2",
+];
+
+async function stageLocalKatex(tmpDirPath) {
+  if (!PLUGIN_ROOT_URI) return false;
+  const _fetch = typeof fetch === "function" ? fetch : Zotero.getMainWindow()?.fetch?.bind(Zotero.getMainWindow());
+  if (!_fetch) return false;
+  try {
+    const katexDir = PathUtils.join(tmpDirPath, "katex");
+    const fontsDir = PathUtils.join(katexDir, "fonts");
+    await IOUtils.makeDirectory(fontsDir, { ignoreExisting: true, createAncestors: true });
+    for (const rel of KATEX_FILES) {
+      const resp = await _fetch(`${PLUGIN_ROOT_URI}vendor/katex/${rel}`);
+      if (!resp.ok) return false;
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      const parts = rel.split("/");
+      const dst = parts.length === 2 ? PathUtils.join(katexDir, parts[0], parts[1]) : PathUtils.join(katexDir, rel);
+      await IOUtils.write(dst, buf);
+    }
+    return true;
+  } catch (e) {
+    log(`stageLocalKatex warn: ${e}`);
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Cloud Mode (Zero Local Server: MinerU Cloud API v4 + Pure JS Pipeline)
 // ---------------------------------------------------------------------------
@@ -167,9 +216,14 @@ async function runCloudPipeline(info, progress) {
 
   // 3. Render single-column bilingual HTML
   onProgress(84, t("正在生成单栏双语排版 HTML...", "Rendering bilingual reflow HTML..."));
-  const htmlContent = ZBRRenderer.renderHtml(titleEn, blocks, images, {
-    fontSize: getPref("fontSize", 16),
-  });
+
+  const tmpDir = Services.dirsvc.get("TmpD", Components.interfaces.nsIFile);
+  tmpDir.append(`zbr_out_${Date.now()}`);
+  if (!tmpDir.exists()) tmpDir.create(Components.interfaces.nsIFile.DIRECTORY_TYPE, 0o755);
+
+  const outputFormat = String(getPref("outputFormat", "pdf") || "pdf").toLowerCase();
+  const browserPath = String(getPref("browserPath", "") || "").trim();
+  const fontSize = getPref("fontSize", 16);
 
   let titleZh = "";
   for (const b of blocks) {
@@ -184,31 +238,34 @@ async function runCloudPipeline(info, progress) {
     renameToZh && titleZh
       ? titleZh
       : `${info.att.getDisplayTitle().replace(/\.pdf$/i, "")} (Bilingual Reflow)`;
-  const safeStem = sanitizeFileName(baseTitle);
-
-  const tmpDir = Services.dirsvc.get("TmpD", Components.interfaces.nsIFile);
-  tmpDir.append(`zbr_out_${Date.now()}`);
-  if (!tmpDir.exists()) tmpDir.create(Components.interfaces.nsIFile.DIRECTORY_TYPE, 0o755);
-
-  // Use ASCII temp filenames for headless browser CLI compatibility; Zotero attachment gets full translated title
-  const htmlPath = PathUtils.join(tmpDir.path, "reflow.html");
-  await IOUtils.writeUTF8(htmlPath, htmlContent);
-
-  const outputFormat = String(getPref("outputFormat", "pdf") || "pdf").toLowerCase();
-  const browserPath = String(getPref("browserPath", "") || "").trim();
 
   try {
     if (outputFormat === "html") {
+      const htmlContent = ZBRRenderer.renderHtml(titleEn, blocks, images, { fontSize });
+      const htmlPath = PathUtils.join(tmpDir.path, "reflow.html");
+      await IOUtils.writeUTF8(htmlPath, htmlContent);
       onProgress(92, t("正在挂载双语 HTML 附件...", "Attaching bilingual HTML..."));
       await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
     } else {
+      // Stage bundled offline KaTeX next to reflow.html so headless PDF export never depends on external CDN
+      const hasLocalKatex = await stageLocalKatex(tmpDir.path);
+      const pdfHtmlContent = ZBRRenderer.renderHtml(titleEn, blocks, images, {
+        fontSize,
+        katexBase: hasLocalKatex ? "./katex" : "",
+      });
+      const htmlPath = PathUtils.join(tmpDir.path, "reflow.html");
+      await IOUtils.writeUTF8(htmlPath, pdfHtmlContent);
+
       onProgress(88, t("正在导出高清晰度双语 PDF...", "Exporting bilingual PDF..."));
       const pdfPath = PathUtils.join(tmpDir.path, "reflow.pdf");
       await ZBRPdfExporter.htmlToPdf(htmlPath, pdfPath, browserPath);
       onProgress(94, t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF..."));
       await attachOutputFile(info, pdfPath, baseTitle);
       if (outputFormat === "both") {
-        await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
+        const standaloneHtml = ZBRRenderer.renderHtml(titleEn, blocks, images, { fontSize });
+        const standalonePath = PathUtils.join(tmpDir.path, "reflow_standalone.html");
+        await IOUtils.writeUTF8(standalonePath, standaloneHtml);
+        await attachOutputFile(info, standalonePath, `${baseTitle} (HTML)`);
       }
     }
   } finally {

@@ -260,6 +260,8 @@ var ZBRRenderer = (function () {
 
   function renderHtml(title, blocks, imageMap = {}, opts = {}) {
     const fontSize = Number(opts.fontSize || 16) || 16;
+    const katexBase = (opts.katexBase || "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist").replace(/\/+$/, "");
+    const autoRenderUrl = opts.katexBase ? `${katexBase}/auto-render.min.js` : `${katexBase}/contrib/auto-render.min.js`;
     const parts = [];
 
     for (const blk of blocks) {
@@ -310,18 +312,7 @@ var ZBRRenderer = (function () {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${escTitle} — Bilingual Reflow</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
-        onload="renderMathInElement(document.body, {
-          delimiters: [
-            {left: '$$', right: '$$', display: true},
-            {left: '$', right: '$', display: false},
-            {left: '\\\\(', right: '\\\\)', display: false},
-            {left: '\\\\[', right: '\\\\]', display: true}
-          ],
-          throwOnError: false
-        });"></script>
+<link rel="stylesheet" href="${katexBase}/katex.min.css" />
 <style>
   :root { --bg: #ffffff; --eq-bg: #f5f6f8; --text: #1c1e21; --zh-text: #2c3138; --zh-dot: #c8cdd4; --muted: #8a9099; --border: #ededf0; --font-size: ${fontSize}px; }
   [data-theme="sepia"] { --bg: #faf6ee; --eq-bg: #f1eadc; --text: #2c2418; --zh-text: #453a2a; --zh-dot: #cfc3ac; --border: #e8decb; }
@@ -349,7 +340,7 @@ var ZBRRenderer = (function () {
   .para-zh .katex { text-decoration: none; color: var(--text); }
   .mv { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif; font-size: 1.03em; color: var(--text); text-decoration: none; padding: 0 1px; }
   .mv sub { font-size: 0.72em; line-height: 0; }
-  .eq-card { margin: 20px 0 24px; padding: 20px 28px; background: var(--eq-bg); border-radius: 10px; overflow-x: auto; display: flex; align-items: center; justify-content: center; font-size: 1.02em; }
+  .eq-card { margin: 20px 0 24px; padding: 20px 28px; background: var(--eq-bg); border-radius: 10px; overflow-x: auto; display: block; text-align: center; font-size: 1.02em; }
   .eq-card .katex-display { width: 100%; margin: 0.35em 0; }
   .eq-card img { width: auto; max-width: 100%; height: auto; max-height: 150px; display: block; margin: 0 auto; mix-blend-mode: multiply; }
   [data-theme="dark"] .eq-card img { filter: invert(0.92); mix-blend-mode: normal; }
@@ -390,7 +381,20 @@ var ZBRRenderer = (function () {
 <div class="container">
 ${parts.join("\n")}
 </div>
+<script src="${katexBase}/katex.min.js"></script>
+<script src="${autoRenderUrl}"></script>
 <script>
+  if (typeof renderMathInElement === 'function') {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: '$', right: '$', display: false},
+        {left: '\\\\(', right: '\\\\)', display: false},
+        {left: '\\\\[', right: '\\\\]', display: true}
+      ],
+      throwOnError: false
+    });
+  }
   let curSize = ${fontSize};
   function setMode(m) { document.body.className = 'mode-' + m; ['both','en','zh'].forEach(k => document.getElementById('btn-' + k).classList.toggle('active', k === m)); }
   function changeSize(delta) { curSize = Math.min(24, Math.max(12, curSize + delta)); document.documentElement.style.setProperty('--font-size', curSize + 'px'); }
