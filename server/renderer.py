@@ -89,7 +89,7 @@ def restore_inline_math(text: str, store: Dict[str, str]) -> str:
 
 
 def preprocess_mineru_md(md_text: str) -> str:
-    """Strip MinerU flash artifacts before block parsing."""
+    """Strip MinerU flash artifacts and normalize broken inline math before block parsing."""
     md_text = re.sub(r"<details>.*?</details>", "", md_text, flags=re.I | re.S)
     md_text = re.sub(
         r"<small><span[^>]*docvortex-page-footnote[^>]*>.*?</span></small>",
@@ -97,6 +97,8 @@ def preprocess_mineru_md(md_text: str) -> str:
         md_text,
         flags=re.I | re.S,
     )
+    # Strip stray <u>...</u> OCR underline artifacts inside words (e.g. pre-so<u>ftmax</u>)
+    md_text = re.sub(r"</?u>", "", md_text, flags=re.I)
     # Remove inline DOI running footer leaks
     md_text = re.sub(
         r"\[?https?://doi\.org/[^\s\)\]]+\]?(?:\([^\)]+\))?",
@@ -104,12 +106,22 @@ def preprocess_mineru_md(md_text: str) -> str:
         md_text,
         flags=re.I,
     )
+    # Fix stacked fraction extraction artifacts like "√dk . 1" or "√dk 1 ." -> "1/√d_k."
+    md_text = re.sub(r"√([A-Za-z_]+)\s*\.\s*1\b", r"1/√\1.", md_text)
+    md_text = re.sub(r"√([A-Za-z_]+)\s+1\s*\.", r"1/√\1.", md_text)
+    md_text = re.sub(r"√([A-Za-z_]+)\s+1\b", r"1/√\1", md_text)
+    # Normalize common subscripted sqrt variables (√dk -> √d<sub>k</sub>, √dmodel -> √d<sub>model</sub>)
+    md_text = re.sub(r"√d(model|ff|k|v)\b", r"√d<sub>\1</sub>", md_text)
+    # Normalize d_ff OCR split ("df f = 2048" -> "d<sub>ff</sub> = 2048")
+    md_text = re.sub(r"\bdf\s+f\b", r"d<sub>ff</sub>", md_text)
     # Put inline ![alt](...) image references onto their own lines
     md_text = re.sub(r"(!\[[^\]]*\]\([^\)]+\))", r"\n\n\1\n\n", md_text)
     # Separate embedded numbered headings stuck mid-line
     md_text = re.sub(r"\s+(#{1,4}\s+\d+\.)", r"\n\n\1", md_text)
     # Strip stray OCR image content markers
     md_text = re.sub(r"(?m)^\s*[▶►]?\s*image content\s*$", "", md_text, flags=re.I)
+    # Strip standalone page numbers on their own line (e.g. "4", "5") so cross-page paragraphs stitch cleanly
+    md_text = re.sub(r"(?m)^\s*\d{1,3}\s*$", "", md_text)
     # Strip stray triple-backtick wrappers around prose/tables
     md_text = re.sub(r"```(?:txt|text|markdown)?\s*", "\n\n", md_text)
     md_text = re.sub(r"\s*```", "\n\n", md_text)
@@ -356,9 +368,16 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
         if m_h:
             level = len(m_h.group(1))
             htext = m_h.group(2).strip()
+            # Equations misclassified by MinerU as headings (e.g. "## MultiHead(Q, K, V) = Concat(...)")
+            if "=" in htext and re.search(r"[()\[\]∑∏∫∈≤≥]", htext) and not re.match(r"^\d+(?:\.\d+)*\.?\s", htext):
+                blocks.append({"kind": "equation", "text": htext})
+                i += 1
+                continue
+            # Emails / author names misclassified as headings -> skip translation
+            is_author_or_email = bool("@" in htext or re.search(r"<sup>[∗*†‡]</sup>", htext))
             if re.match(r"^references$", re.sub(r"\*", "", htext).strip(), re.I):
                 in_references = True
-            blocks.append({"kind": "heading", "level": level, "text": htext, "skip_tr": in_references})
+            blocks.append({"kind": "heading", "level": level, "text": htext, "skip_tr": in_references or is_author_or_email})
             i += 1
             continue
 
@@ -404,7 +423,12 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
             i += 1
         text = " ".join(p_lines)
         clean_cmp = re.sub(r"\*", "", text).strip()
-        if re.match(r"^(\d+\s+of\s+\d+|Page\s+\d+|\[?https?://doi\.org/)", clean_cmp, re.I):
+        if re.match(
+            r"^(\d+\s+of\s+\d+|Page\s+\d+|\[?https?://doi\.org/|Provided proper attribution|"
+            r"\d+(?:st|nd|rd|th)\s+Conference on\s+|Proceedings of\s+|arXiv:\d{4}\.\d+)",
+            clean_cmp,
+            re.I,
+        ):
             continue
         if clean_cmp.lower() in {"image content", "article"}:
             continue
@@ -414,11 +438,16 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
             blocks.append({"kind": "pipe_table", "text": text})
             continue
 
-        skip_tr = in_references or bool(re.match(
-            r"^(Copyright:|Academic Editor:|Received:|Author Contributions:|Funding:|Data Availability|Conflicts of Interest:|Disclaimer/)",
-            clean_cmp,
-            re.I,
-        ))
+        skip_tr = in_references or bool(
+            "@" in clean_cmp
+            or re.match(
+                r"^(Copyright:|Academic Editor:|Received:|Author Contributions:|Funding:|"
+                r"Data Availability|Conflicts of Interest:|Disclaimer/|†Work performed|‡Work performed|"
+                r"<sup>[∗*†‡]</sup>Equal contribution)",
+                clean_cmp,
+                re.I,
+            )
+        )
         if re.match(r"^references$", clean_cmp, re.I):
             in_references = True
             blocks.append({"kind": "heading", "level": 2, "text": clean_cmp, "skip_tr": False})
@@ -446,7 +475,41 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
         else:
             blocks.append({"kind": "paragraph", "text": text, "skip_tr": skip_tr})
 
-    return blocks
+    # Post-pass 1: Stitch paragraphs split across page breaks (prev lacks terminal punctuation, next starts lowercase)
+    stitched: List[Dict] = []
+    for blk in blocks:
+        if (
+            stitched
+            and stitched[-1]["kind"] == "paragraph"
+            and blk["kind"] == "paragraph"
+            and not stitched[-1].get("skip_tr")
+            and not blk.get("skip_tr")
+        ):
+            prev_t = stitched[-1]["text"].rstrip()
+            curr_t = blk["text"].lstrip()
+            if prev_t and curr_t and prev_t[-1] not in ".?!:;\"" and curr_t[0].islower():
+                if prev_t.endswith("-") and not prev_t.endswith(" -"):
+                    stitched[-1]["text"] = prev_t[:-1] + curr_t
+                else:
+                    stitched[-1]["text"] = prev_t + " " + curr_t
+                continue
+        # Post-pass 2: Merge broken short inline math-dimension fragments (e.g. "i ∈ Rdmodel×dk , W K")
+        if (
+            stitched
+            and blk["kind"] == "paragraph"
+            and len(blk["text"]) < 45
+            and re.search(r"[∈×≤≥]", blk["text"])
+            and stitched[-1]["kind"] in {"paragraph", "equation"}
+        ):
+            if stitched[-1]["kind"] == "paragraph":
+                stitched[-1]["text"] = stitched[-1]["text"].rstrip() + " " + blk["text"].lstrip()
+                continue
+            else:
+                # Skip stray OCR fragment directly following a cropped formula image
+                continue
+        stitched.append(blk)
+
+    return stitched
 
 
 def crop_crisp_formula_from_pdf(locator: str, pdf_path: Path, prev_text: str, next_text: str) -> str:
@@ -489,7 +552,7 @@ def crop_crisp_formula_from_pdf(locator: str, pdf_path: Path, prev_text: str, ne
             doc.close()
             return ""
 
-        clip = fitz.Rect(pw * 0.14, max(0, y_top + 1), pw * 0.96, min(ph, y_bot - 1))
+        clip = fitz.Rect(pw * 0.08, max(0, y_top + 1), pw * 0.96, min(ph, y_bot - 1))
         pix = page.get_pixmap(clip=clip, dpi=360)
         im = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
         bg = Image.new("RGB", im.size, (255, 255, 255))
@@ -511,6 +574,80 @@ def crop_crisp_formula_from_pdf(locator: str, pdf_path: Path, prev_text: str, ne
         return f"data:image/png;base64,{b64}"
     except Exception as e:
         print(f"  [PDF high-DPI crop warn] {e}")
+        return ""
+
+
+def crop_figure_from_pdf(locator: str, pdf_path: Path, prev_text: str, next_text: str) -> str:
+    """
+    Fallback figure cropper: when MinerU emits a doc:... figure reference that cannot be
+    fetched via `mineru read`, render the exact figure band from the original PDF at 260 DPI
+    (anchored above the Figure caption and below the preceding paragraph or top margin).
+    """
+    m = re.search(r"/page:(\d+)/", locator)
+    if not m or not pdf_path or not pdf_path.exists():
+        return ""
+    try:
+        import pymupdf as fitz
+        from PIL import Image, ImageChops
+
+        doc = fitz.open(str(pdf_path))
+        pno = int(m.group(1)) - 1
+        if not (0 <= pno < len(doc)):
+            doc.close()
+            return ""
+        page = doc[pno]
+        pw, ph = page.rect.width, page.rect.height
+        blocks = [b for b in page.get_text("blocks") if b[6] == 0]
+
+        def find_anchor_y(snippet: str, want_bottom: bool):
+            target_words = set(w.lower() for w in re.findall(r"[A-Za-z0-9]{3,}", snippet or ""))
+            if not target_words:
+                return None
+            best_score = 0
+            best_y = None
+            for b in blocks:
+                bw = set(w.lower() for w in re.findall(r"[A-Za-z0-9]{3,}", b[4]))
+                if not bw:
+                    continue
+                overlap = len(target_words & bw)
+                if overlap > best_score and overlap >= min(2, len(target_words)):
+                    best_score = overlap
+                    best_y = b[3] if want_bottom else b[1]
+            return best_y
+
+        y_bot = find_anchor_y(next_text, want_bottom=False)
+        if y_bot is None or y_bot < ph * 0.12:
+            doc.close()
+            return ""
+        # Check if previous text is on this same page above the figure; otherwise figure is at top of page
+        y_top = find_anchor_y(prev_text, want_bottom=True)
+        if y_top is None or y_top >= y_bot - 30:
+            y_top = ph * 0.05
+
+        clip = fitz.Rect(pw * 0.06, max(0, y_top + 2), pw * 0.94, min(ph, y_bot - 4))
+        pix = page.get_pixmap(clip=clip, dpi=260)
+        im = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        diff = ImageChops.difference(im, bg)
+        bbox = diff.getbbox()
+        if not bbox:
+            doc.close()
+            return ""
+        pad = 14
+        crop_box = (
+            max(0, bbox[0] - pad),
+            max(0, bbox[1] - pad),
+            min(im.width, bbox[2] + pad),
+            min(im.height, bbox[3] + pad),
+        )
+        im = im.crop(crop_box)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        doc.close()
+        return f"data:image/png;base64,{b64}"
+    except Exception as e:
+        print(f"  [PDF figure crop warn] {e}")
         return ""
 
 
@@ -549,6 +686,10 @@ def resolve_image_src(
         hi = crop_crisp_formula_from_pdf(src, pdf_path, prev_text, next_text)
         if hi:
             return hi
+    if not is_formula and src.startswith("doc:") and pdf_path:
+        fig = crop_figure_from_pdf(src, pdf_path, prev_text, next_text)
+        if fig:
+            return fig
     if src.startswith("doc:") and mineru_exe and mineru_exe.exists():
         try:
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
@@ -607,6 +748,9 @@ def render_bilingual_html(
                 prev_text=prev_t,
                 next_text=next_t,
             )
+            if src.startswith("doc:"):
+                # Skip unresolved internal doc: placeholder instead of showing broken image icon
+                continue
             if is_formula:
                 parts.append(f'<div class="eq-card"><img src="{src}" alt="Formula" /></div>')
             else:
