@@ -88,7 +88,7 @@
 | **Engine** | `bing` | 默认 Bing 微软翻译（免 Key、国内直连）；也可切换 DeepSeek / OpenAI / 硅基流动 / 智谱 / Ollama / 自定义兼容接口 |
 | **Output Format** | `pdf` | 支持 `PDF`、`HTML`（自带双语/护眼/暗色切换）或 `PDF + HTML` |
 | **Base Font Size** | `16` | 正文基础字号（12–24 px，默认采用 W3C 标准 16px） |
-| **Use translated title** | 开启 | 导出附件自动使用译文标题命名 |
+| **Use translated title** | 关闭 | 开启后导出附件自动使用译文标题命名 |
 
 ---
 

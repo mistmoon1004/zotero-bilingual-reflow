@@ -350,6 +350,7 @@ var ZBRRenderer = (function () {
   .mv { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif; font-size: 1.03em; color: var(--text); text-decoration: none; padding: 0 1px; }
   .mv sub { font-size: 0.72em; line-height: 0; }
   .eq-card { margin: 20px 0 24px; padding: 20px 28px; background: var(--eq-bg); border-radius: 10px; overflow-x: auto; display: flex; align-items: center; justify-content: center; font-size: 1.02em; }
+  .eq-card .katex-display { width: 100%; margin: 0.35em 0; }
   .eq-card img { width: auto; max-width: 100%; height: auto; max-height: 150px; display: block; margin: 0 auto; mix-blend-mode: multiply; }
   [data-theme="dark"] .eq-card img { filter: invert(0.92); mix-blend-mode: normal; }
   .caption-pair { margin: 10px 0 24px; font-size: 0.88em; color: var(--muted); line-height: 1.6; }

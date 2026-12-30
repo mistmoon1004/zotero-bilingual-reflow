@@ -979,7 +979,7 @@ def render_bilingual_html(
     image-rendering: -webkit-optimize-contrast;
   }}
   [data-theme="dark"] .eq-card img {{ filter: invert(0.92); mix-blend-mode: normal; }}
-  .eq-card .katex-display {{ margin: 0.35em 0; }}
+  .eq-card .katex-display {{ width: 100%; margin: 0.35em 0; }}
   .caption-pair {{
     margin: 10px 0 24px;
     font-size: 0.88em;

@@ -241,7 +241,7 @@ def convert_pdf(pdf_path_str: str, options: dict, base_cfg: dict) -> dict:
         except Exception:
             title_zh = ""
 
-    rename_to_zh = options.get("rename_to_zh", True)
+    rename_to_zh = options.get("rename_to_zh", False)
     if rename_to_zh and title_zh:
         safe_name = "".join("_" if ch in '\\/:*?"<>|\r\n' else ch for ch in title_zh).strip(" ._")
         safe_name = safe_name[:80].strip(" ._")

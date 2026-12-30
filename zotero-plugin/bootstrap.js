@@ -179,7 +179,7 @@ async function runCloudPipeline(info, progress) {
     }
   }
 
-  const renameToZh = Boolean(getPref("renameToZh", true));
+  const renameToZh = Boolean(getPref("renameToZh", false));
   const baseTitle =
     renameToZh && titleZh
       ? titleZh
@@ -289,7 +289,7 @@ async function runLocalServerPipeline(info, progress) {
     mineru_path: getPref("mineruPath", ""),
     mineru_tier: getPref("mineruTier", "flash"),
     browser_path: getPref("browserPath", ""),
-    rename_to_zh: Boolean(getPref("renameToZh", true)),
+    rename_to_zh: Boolean(getPref("renameToZh", false)),
   };
 
   const resp = await Zotero.HTTP.request("POST", `${serverUrl}/convert`, {
@@ -306,7 +306,7 @@ async function runLocalServerPipeline(info, progress) {
   progress.setProgress(88);
   progress.setText(t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF..."));
 
-  const renameToZh = Boolean(getPref("renameToZh", true));
+  const renameToZh = Boolean(getPref("renameToZh", false));
   const displayTitle =
     renameToZh && data.title_zh && data.title_zh.trim()
       ? data.title_zh.trim()

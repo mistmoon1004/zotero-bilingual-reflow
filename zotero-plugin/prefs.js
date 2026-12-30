@@ -18,4 +18,4 @@ pref("extensions.zotero-bilingual-reflow.targetLang", "zh-CN");
 pref("extensions.zotero-bilingual-reflow.outputFormat", "pdf");
 pref("extensions.zotero-bilingual-reflow.fontSize", 16);
 pref("extensions.zotero-bilingual-reflow.browserPath", "");
-pref("extensions.zotero-bilingual-reflow.renameToZh", true);
+pref("extensions.zotero-bilingual-reflow.renameToZh", false);

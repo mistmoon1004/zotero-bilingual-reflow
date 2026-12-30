@@ -48,7 +48,7 @@
     { id: "zbr-outputFormat", key: "outputFormat", type: "menulist", def: "pdf" },
     { id: "zbr-fontSize", key: "fontSize", type: "int", def: 16 },
     { id: "zbr-browserPath", key: "browserPath", type: "string", def: "" },
-    { id: "zbr-renameToZh", key: "renameToZh", type: "bool", def: true },
+    { id: "zbr-renameToZh", key: "renameToZh", type: "bool", def: false },
   ];
 
   function getPref(key, def) {
