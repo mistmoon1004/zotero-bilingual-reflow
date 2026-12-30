@@ -18,9 +18,7 @@
 
 ---
 
-平时在 iPad 上用 Zotero 看英文论文，双栏排版字太小，来回缩放很累；保留原版式的翻译插件在平板上还是双栏，而能单栏重排的商业阅读器又要同步到外部 App 且需要付费。
-
-这个插件把 **本地 MinerU 解析 → 单栏逐段双语重排 → 无头浏览器导出 PDF → 自动回挂 Zotero 子附件** 串成了一步右键操作：
+平时在 iPad 或小屏设备上用 Zotero 看英文论文，双栏排版字太小，来回缩放不太方便。这个插件把 **本地 MinerU 解析 → 单栏逐段双语重排 → 无头浏览器导出 PDF → 自动回挂 Zotero 子附件** 串成了一步右键操作：
 
 - 论文里的**插图、双语图注、表格和独立公式**都会保留（公式用 KaTeX 或从原 PDF 360 DPI 裁切，行内公式翻译前占位保护）。
 - 翻译支持 **OpenAI 兼容接口**（DeepSeek、OpenAI、SiliconFlow、本地 Ollama 等），也自带免费的 Google / MyMemory 兜底，带本地缓存不重复翻。
@@ -80,7 +78,7 @@
 | :--- | :--- | :--- |
 | **Server URL** | `http://127.0.0.1:8895` | 本地或局域网后端地址 |
 | **Auto-launch** | 关闭 | 后端没启动时由插件后台自动拉起（需填 Python 和 `server.py` 路径） |
-| **Engine** | `google` | 选 `google` 免 Key 试译；日常看论文强烈建议切到 `openai` |
+| **Engine** | `google` | 默认 `google` 免 Key 直接使用；也可切到 `openai` 填写自定义兼容接口 |
 | **API Base / Key / Model** | DeepSeek 默认地址 | 任意 OpenAI 兼容接口都能填（DeepSeek、OpenAI、SiliconFlow、Ollama 等） |
 | **MinerU CLI Path** | 留空自动探测 | 如果 `mineru` 装在单独的 conda/venv 里，直接填 `mineru.exe` / `mineru` 路径 |
 | **MinerU Tier** | `flash` | `flash` 速度快，`standard` 精度更高 |
@@ -93,8 +91,8 @@
 **Q：提示找不到 MinerU 怎么办？**  
 确认本机已经装好 MinerU CLI。如果它不在系统 `PATH` 里，去 Zotero 设置里的 `MinerU CLI Path` 直接填绝对路径（比如 `D:\envs\mineru\Scripts\mineru.exe`）。
 
-**Q：免费 Google 翻译超时或译文质量一般？**  
-国内直连 Google 偶尔会抽风，而且机翻学术长句容易生硬。建议在设置里把 Engine 改成 `OpenAI-Compatible LLM`，填一个 DeepSeek 或硅基流动的 API Key，翻译质量和速度会好非常多，成本也很低。
+**Q：Google 翻译超时或连接不上怎么办？**  
+如果当前网络直连 Google 不稳定，可以在设置里把 Engine 切换为 `OpenAI-Compatible LLM`，自行填写兼容接口地址与 API Key（支持 DeepSeek、OpenAI、Ollama 等）。
 
 **Q：为什么重排后的 PDF 里某张图没有显示？**  
 正常情况下会先通过 MinerU 读取插图，读不到时会自动按图注位置从原 PDF 260 DPI 裁切补救；极少数跨页或无图注的扫描件可能会漏图，遇到具体论文欢迎提 Issue 附上链接一起改。
