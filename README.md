@@ -1,149 +1,131 @@
 <div align="center">
 
-<img src="zotero-plugin/icon.svg" width="84" height="84" alt="Zotero Bilingual Reflow Icon" />
+<img src="zotero-plugin/icon.svg" width="76" height="76" alt="Zotero Bilingual Reflow" />
 
-# Zotero Bilingual Reflow（Zotero 单栏双语重排）
+<h2>Zotero Bilingual Reflow</h2>
 
-**一键将 Zotero 中的英文学术 PDF 深度解析并重排为单栏中英双语 PDF，自动按中文标题挂载回原文献子附件。**
+[![Zotero 7-11](https://img.shields.io/badge/Zotero-7--11-cc2936?style=flat-square&logo=zotero&logoColor=white)](https://www.zotero.org/)
+[![Release](https://img.shields.io/github/v/release/mistmoon1004/zotero-bilingual-reflow?style=flat-square&color=2563eb)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases)
+[![License](https://img.shields.io/github/license/mistmoon1004/zotero-bilingual-reflow?style=flat-square)](LICENSE)
 
-[![Release](https://img.shields.io/github/v/release/mistmoon1004/zotero-bilingual-reflow?color=2563eb)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases)
-[![Zotero](https://img.shields.io/badge/Zotero-7%2B-cc2936)](https://www.zotero.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
+**在 Zotero 中右键一键将英文论文重排为单栏中英双语 PDF，并自动按中文标题挂回原文献子附件。**
+
+📦 [下载最新版插件 (.xpi)](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) · 📄 [完整全文样张 PDF（Attention Is All You Need）](docs/sample-attention-bilingual-reflow.pdf) · 🔗 [原版 arXiv PDF 对照](https://arxiv.org/pdf/1706.03762.pdf)
+
+<img src="docs/demo-comparison.png" alt="原版 PDF 与单栏双语重排效果对比" width="840" />
 
 </div>
 
 ---
 
-## 效果预览
+平时在 iPad 上用 Zotero 看英文论文，双栏排版字太小，来回缩放很累；保留原版式的翻译插件在平板上还是双栏，而能单栏重排的商业阅读器又要同步到外部 App 且需要付费。
 
-> **完整全文对比 PDF（可直接在线预览或下载）**：
-> - 原版英文 PDF：[Attention Is All You Need (arXiv:1706.03762)](https://arxiv.org/pdf/1706.03762.pdf)
-> - 单栏双语重排全文 PDF：[sample-attention-bilingual-reflow.pdf](docs/sample-attention-bilingual-reflow.pdf)（完整转换样例，保留插图、公式卡片与逐段双语对照）
+这个插件把 **本地 MinerU 解析 → 单栏逐段双语重排 → 无头浏览器导出 PDF → 自动回挂 Zotero 子附件** 串成了一步右键操作：
 
-### 1. 原版学术 PDF vs 单栏双语重排 PDF（含插图与双语图注）
-告别在 iPad / 手机上反复缩放论文，完整保留论文插图（如 Figure 2 架构图）、双语图注与逐段英中对照，并自动按中文标题挂载回 Zotero：
+- 论文里的**插图、双语图注、表格和独立公式**都会保留（公式用 KaTeX 或从原 PDF 360 DPI 裁切，行内公式翻译前占位保护）。
+- 翻译支持 **OpenAI 兼容接口**（DeepSeek、OpenAI、SiliconFlow、本地 Ollama 等），也自带免费的 Google / MyMemory 兜底，带本地缓存不重复翻。
+- 转完自动按中文标题命名，挂到原条目下（单独的 PDF 也会留在原分类里），Zotero 同步后 iPad 直接就能看。
 
-![Before and After Comparison](docs/demo-comparison.png)
-
-### 2. 360-DPI 公式卡片与行内数学变量排版
-行内公式在翻译时自动占位保护不被破坏，独立公式采用浅灰圆角卡片展示（支持 KaTeX 渲染与 360-DPI 原 PDF 无损裁切），中文译文带轻量虚线下划线，扫读体验极佳：
-
-![Formula Cards and Bilingual Typography](docs/demo-formula-reflow.png)
+<details>
+<summary>点击查看更多排版细节（公式卡片、双语列表）</summary>
+<br />
+<img src="docs/demo-formula-reflow.png" alt="公式卡片与双语列表效果" width="840" />
+</details>
 
 ---
 
-## 为什么做这个插件？
+## 目录
 
-| 方案 | 排版方式 | 是否需要第三方云端 App | 是否保留在 Zotero 附件体系 | 费用 |
-| :--- | :--- | :--- | :--- | :--- |
-| 传统双栏翻译插件 | 保留原双栏（小屏/平板字小） | 否 | 是 | 开源免费 |
-| 商业双语阅读 App | 单栏双语重排 | **需要同步到外部 App** | 否 | 付费订阅 |
-| **Zotero Bilingual Reflow** | **单栏逐段双语重排 + 公式卡片** | **否，全本地闭环** | **是，自动回挂子附件，iPad 原生 Zotero 直接看** | **开源免费** |
-
----
-
-## 核心特性
-
-- **单栏流式重排**：基于 **MinerU** 深度解析论文结构（标题层级、段落、图表、表格、公式），重排为清爽的单栏阅读排版，专为 iPad、平板与桌面长文阅读优化。
-- **公式与图表保护**：
-  - 行内公式（`$...$`）在翻译阶段自动占位保护，由 KaTeX 渲染；
-  - 独立公式块渲染为浅灰圆角卡片；当 MinerU 输出公式图片时，自动从原 PDF **360 DPI 无损裁切**并去白边。
-- **多引擎翻译 + 本地缓存**：
-  - 支持任意 **OpenAI 兼容大模型 API**（DeepSeek、OpenAI、SiliconFlow、Ollama 等），附带学术翻译 Prompt，术语与公式占位更稳；
-  - 内置免费 Google 翻译 + MyMemory 兜底，自动写入本地 JSON 缓存避免重复翻译。
-- **Zotero 7+ 原生集成**：
-  - 文献列表右键 → **「生成单栏双语重排 PDF」** 一键完成；
-  - 自动按中文标题重命名并挂载为原文献子附件（若选中独立 PDF 则自动保留原分类）；
-  - 内置 Zotero 7+ 原生设置面板，支持一键「测试连接」与后端自动静默拉起。
+- [快速开始（3 步跑通）](#快速开始3-步跑通)
+- [插件设置说明](#插件设置说明)
+- [常见问题](#常见问题)
+- [项目结构与自行打包](#项目结构与自行打包)
+- [致谢与开源协议](#致谢与开源协议)
 
 ---
 
-## 工作流程
+## 快速开始（3 步跑通）
 
-```text
-Zotero 右键一键触发
-  └──▶ 本地 Python 后端 (127.0.0.1:8895)
-        ├──▶ [1/3] MinerU 解析 PDF 结构、图表与公式
-        ├──▶ [2/3] 公式占位保护 + LLM / Google 逐段翻译 → 渲染单栏双语 HTML
-        └──▶ [3/3] 无头 Edge / Chrome 导出高清晰度单栏双语 PDF
-  └──▶ 自动按中文标题重命名并挂载回 Zotero 子附件（同步后 iPad 直接阅读）
-```
+> 适用 **Zotero 7–11** 桌面端。需要本机有 **Python 3.10+**、**MinerU CLI**，以及 **Edge / Chrome / Chromium**（用于把重排后的 HTML 打印成 PDF）。
 
----
+### 第 1 步：装 Zotero 插件
 
-## 快速开始
+1. 前往 [Releases](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) 下载 `zotero-bilingual-reflow-v*.xpi`（不需要解压）。
+2. 打开 Zotero → **工具 → 插件**，直接把 `.xpi` 拖进窗口，或点右上角齿轮选 `Install Plugin From File...`。
 
-### 1. 安装 Zotero 插件
+### 第 2 步：启动本地后端
 
-1. 前往 [Releases](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases) 下载最新的 `zotero-bilingual-reflow-v*.xpi`。
-2. 打开 Zotero 7+ → `工具` → `插件 (Plugins)` → 点击右上角齿轮 → `Install Plugin From File...`，选择下载的 `.xpi` 文件。
+把仓库下载到本地后，运行对应系统的脚本（首次运行会自动建 `.venv` 并装依赖）：
 
-### 2. 安装并启动本地后端
+| 系统 | 首次安装依赖 | 启动后端（默认 `127.0.0.1:8895`） |
+| :--- | :--- | :--- |
+| **Windows** | 双击 `scripts\install.bat` | 双击 `scripts\start_server.bat` |
+| **macOS / Linux** | `./scripts/install.sh` | `./scripts/start_server.sh` |
 
-需要 **Python 3.10+**、**MinerU CLI** 以及 **Edge / Chrome / Chromium**（用于无头导出 PDF）。
+> [!TIP]
+> 如果不想每次手动开终端窗口，可以在 Zotero 的 **设置 → 双语重排** 里勾上「服务未启动时自动静默拉起」，填上 `pythonw.exe`（macOS/Linux 填 `python3`）和 `server/server.py` 的路径即可。
 
-**Windows：**
-```bat
-:: 首次运行：创建虚拟环境并安装依赖
-scripts\install.bat
+### 第 3 步：测试连接并右键转换
 
-:: 启动本地后端（默认监听 http://127.0.0.1:8895）
-scripts\start_server.bat
-```
-
-**macOS / Linux：**
-```bash
-chmod +x scripts/install.sh scripts/start_server.sh
-./scripts/install.sh
-./scripts/start_server.sh
-```
-
-> **进阶无感体验**：在 Zotero 的 `设置 → 双语重排 (Bilingual Reflow)` 中勾选「服务未启动时自动静默拉起」，填入 `pythonw.exe`（Windows）或 `python3`（macOS/Linux）以及 `server/server.py` 路径，之后无需手动开黑框，直接右键即可转换。
-
-### 3. 配置翻译引擎（推荐 DeepSeek / OpenAI）
-
-在 Zotero 的 **设置 → 双语重排 (Bilingual Reflow)** 中：
-- **Engine**：选择 `OpenAI-Compatible LLM`
-- **API Base URL**：例如 `https://api.deepseek.com/v1`
-- **API Key**：填入你的 API Key
-- **Model**：例如 `deepseek-chat`
-- 点击 **Test Connection / 测试连接**，确认 `MinerU: Found` 与 `Browser: Found` 即可使用。
+1. 打开 Zotero **设置 → 双语重排 (Bilingual Reflow)**，点击 **Test Connection / 测试连接**，看到 `OK (MinerU: Found, Browser: Found)` 就说明环境通了。
+2. 回到文献列表，右键任意带 PDF 的文献（或直接右键 PDF 附件），点 **「生成单栏双语重排 PDF」**，等进度条走完就会自动挂到子附件里。
 
 ---
 
-## 常见问题（FAQ）
+## 插件设置说明
 
-- **Q：提示找不到 MinerU 怎么办？**
-  请确保已安装 MinerU CLI 并位于系统 `PATH` 或当前 `.venv` 中，或者直接在 Zotero 设置页的 `MinerU CLI Path` 中填写 `mineru.exe` / `mineru` 的绝对路径。
-- **Q：默认免费 Google 翻译国内连接不稳定怎么办？**
-  强烈建议在设置页将翻译引擎切换为 `OpenAI-Compatible LLM`，填入 DeepSeek / SiliconFlow / 本地 Ollama 接口，速度更快且学术翻译质量显著提升。
-- **Q：本地如何重新打包 `.xpi`？**
-  在项目根目录运行 `python build_xpi.py`，产物会输出到 `dist/zotero-bilingual-reflow-v*.xpi`。
+在 Zotero **设置 → 双语重排 (Bilingual Reflow)** 中可以按需修改（也可以直接改 `server/config.json`）：
+
+| 设置项 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| **Server URL** | `http://127.0.0.1:8895` | 本地或局域网后端地址 |
+| **Auto-launch** | 关闭 | 后端没启动时由插件后台自动拉起（需填 Python 和 `server.py` 路径） |
+| **Engine** | `google` | 选 `google` 免 Key 试译；日常看论文强烈建议切到 `openai` |
+| **API Base / Key / Model** | DeepSeek 默认地址 | 任意 OpenAI 兼容接口都能填（DeepSeek、OpenAI、SiliconFlow、Ollama 等） |
+| **MinerU CLI Path** | 留空自动探测 | 如果 `mineru` 装在单独的 conda/venv 里，直接填 `mineru.exe` / `mineru` 路径 |
+| **MinerU Tier** | `flash` | `flash` 速度快，`standard` 精度更高 |
+| **Rename to translated title** | 开启 | 导出后的 PDF 附件自动以翻译后的中文标题命名 |
 
 ---
 
-## 目录结构
+## 常见问题
+
+**Q：提示找不到 MinerU 怎么办？**  
+确认本机已经装好 MinerU CLI。如果它不在系统 `PATH` 里，去 Zotero 设置里的 `MinerU CLI Path` 直接填绝对路径（比如 `D:\envs\mineru\Scripts\mineru.exe`）。
+
+**Q：免费 Google 翻译超时或译文质量一般？**  
+国内直连 Google 偶尔会抽风，而且机翻学术长句容易生硬。建议在设置里把 Engine 改成 `OpenAI-Compatible LLM`，填一个 DeepSeek 或硅基流动的 API Key，翻译质量和速度会好非常多，成本也很低。
+
+**Q：为什么重排后的 PDF 里某张图没有显示？**  
+正常情况下会先通过 MinerU 读取插图，读不到时会自动按图注位置从原 PDF 260 DPI 裁切补救；极少数跨页或无图注的扫描件可能会漏图，遇到具体论文欢迎提 Issue 附上链接一起改。
+
+**Q：转换出来的 HTML 还能自己看吗？**  
+可以，中间生成的单栏双语 HTML 会保留在 `server/work/<论文名>/` 下，用浏览器打开自带「双语/仅英文/仅中文」切换、字号调节和护眼/暗色模式。
+
+---
+
+## 项目结构与自行打包
 
 ```text
 zotero-bilingual-reflow/
-├── zotero-plugin/          # Zotero 7+ 插件源码（含原生设置面板）
-│   ├── manifest.json
-│   ├── bootstrap.js
-│   ├── preferences.xhtml
-│   ├── preferences.js
-│   └── icon.svg
-├── server/                 # 本地 Python 后端与单栏双语渲染器
-│   ├── server.py
-│   ├── renderer.py
-│   ├── config.example.json
-│   └── requirements.txt
-├── scripts/                # Windows / macOS / Linux 一键安装与启动脚本
-├── docs/                   # README 效果展示图
-├── build_xpi.py            # 本地打包 .xpi 脚本
-├── updates.json            # Zotero 自动更新清单
-└── .github/workflows/      # GitHub Actions 自动打包并发布 Release
+├── zotero-plugin/   # Zotero 7+ 插件前端（manifest、bootstrap、设置页）
+├── server/          # 本地 Python 后端与重排渲染器（server.py、renderer.py）
+├── scripts/         # Windows / macOS / Linux 安装与启动脚本
+├── docs/            # 效果截图与全文样张 PDF
+└── build_xpi.py     # 打包 .xpi 脚本
 ```
 
-## 开源协议
+修改 `zotero-plugin/` 后，在根目录运行即可重新打出 `.xpi`：
 
-[MIT License](LICENSE)
+```bash
+python build_xpi.py
+# 输出至 dist/zotero-bilingual-reflow-v*.xpi
+```
+
+---
+
+## 致谢与开源协议
+
+- 感谢 [MinerU](https://github.com/opendatalab/MinerU) 提供强大的 PDF 结构与公式解析能力。
+- 感谢 [KaTeX](https://katex.org/) 与 [Zotero 中文社区](https://zotero-chinese.com/) 的插件开发生态参考。
+- 本项目以 [MIT License](LICENSE) 开源，欢迎提 Issue 或 PR。
