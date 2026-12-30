@@ -383,15 +383,16 @@ function removeMenuItem(win) {
   if (mi) mi.remove();
 }
 
-async function startup({ id, version, rootURI }, reason) {
+async function startup({ id, version, resourceURI, rootURI }, reason) {
+  await Zotero.initializationPromise;
   PLUGIN_ID = id || PLUGIN_ID;
-  PLUGIN_ROOT_URI = rootURI || "";
-  log(`Startup v${version}`);
+  PLUGIN_ROOT_URI = rootURI || (resourceURI ? resourceURI.spec : "");
+  log(`Startup v${version} (${PLUGIN_ROOT_URI})`);
 
   try {
     loadModules(PLUGIN_ROOT_URI);
   } catch (e) {
-    log(`Module load error: ${e}`);
+    Zotero.logError(e);
   }
 
   try {
@@ -402,14 +403,14 @@ async function startup({ id, version, rootURI }, reason) {
       await Zotero.PreferencePanes.register({
         id: PREF_PANE_ID,
         pluginID: PLUGIN_ID,
-        src: `${PLUGIN_ROOT_URI}preferences.xhtml`,
-        scripts: [`${PLUGIN_ROOT_URI}preferences.js`],
+        src: "preferences.xhtml",
+        scripts: ["preferences.js"],
         label: t("双语重排 (Bilingual Reflow)", "Bilingual Reflow"),
-        image: `${PLUGIN_ROOT_URI}icon.svg`,
+        image: "icon.svg",
       });
     }
   } catch (e) {
-    log(`PreferencePane register warning: ${e}`);
+    Zotero.logError(e);
   }
 
   for (const win of Zotero.getMainWindows()) {
