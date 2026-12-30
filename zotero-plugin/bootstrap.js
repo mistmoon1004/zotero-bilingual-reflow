@@ -1,4 +1,4 @@
-/* Zotero 7+ Bootstrap Plugin: Zotero Bilingual Reflow */
+/* Zotero 7+ Bootstrap Plugin: Zotero Bilingual Reflow (Cloud-First + Optional Local Server) */
 
 const PREF_PREFIX = "extensions.zotero-bilingual-reflow.";
 const MENU_ID = "zotero-bilingual-reflow-menuitem";
@@ -27,56 +27,16 @@ function getPref(key, def) {
   return val === undefined ? def : val;
 }
 
-function getServerUrl() {
-  return String(getPref("serverUrl", "http://127.0.0.1:8895") || "http://127.0.0.1:8895").replace(/\/+$/, "");
-}
-
-async function isServerHealthy(serverUrl) {
-  try {
-    const r = await Zotero.HTTP.request("GET", `${serverUrl}/health`, { timeout: 1500 });
-    return r.status === 200;
-  } catch (e) {
-    return false;
+function loadModules(rootURI) {
+  const mods = [
+    "modules/mineru-cloud.js",
+    "modules/translator.js",
+    "modules/reflow-renderer.js",
+    "modules/pdf-exporter.js",
+  ];
+  for (const m of mods) {
+    Services.scriptloader.loadSubScript(`${rootURI}${m}`);
   }
-}
-
-async function ensureServerRunning(serverUrl) {
-  if (await isServerHealthy(serverUrl)) return true;
-
-  const autoLaunch = Boolean(getPref("autoLaunch", false));
-  const pythonPath = String(getPref("pythonPath", "") || "").trim();
-  const serverScriptPath = String(getPref("serverScriptPath", "") || "").trim();
-
-  if (!autoLaunch || !pythonPath || !serverScriptPath) {
-    return false;
-  }
-
-  log("Server offline; auto-launching local Python server...");
-  try {
-    const exe = Components.classes["@mozilla.org/file/local;1"]
-      .createInstance(Components.interfaces.nsIFile);
-    exe.initWithPath(pythonPath);
-    if (!exe.exists()) {
-      log(`Python executable not found: ${pythonPath}`);
-      return false;
-    }
-    const proc = Components.classes["@mozilla.org/process/util;1"]
-      .createInstance(Components.interfaces.nsIProcess);
-    proc.init(exe);
-    proc.runAsync([serverScriptPath], 1);
-  } catch (e) {
-    log(`Auto-launch failed: ${e}`);
-    return false;
-  }
-
-  for (let i = 0; i < 20; i++) {
-    await Zotero.Promise.delay(400);
-    if (await isServerHealthy(serverUrl)) {
-      log("Local server is ready.");
-      return true;
-    }
-  }
-  return false;
 }
 
 function getSelectedPDFInfo() {
@@ -112,131 +72,289 @@ function getSelectedPDFInfo() {
   return { att, parentItem: parentItem || att, path };
 }
 
+function collectCollections(info) {
+  const colSet = new Set();
+  if (info.att.getCollections) {
+    for (const cid of info.att.getCollections()) colSet.add(cid);
+  }
+  if (info.parentItem && info.parentItem.getCollections) {
+    for (const cid of info.parentItem.getCollections()) colSet.add(cid);
+  }
+  const activeCol = Zotero.getActiveZoteroPane()?.getSelectedCollection();
+  if (activeCol && activeCol.libraryID === info.att.libraryID) {
+    colSet.add(activeCol.id);
+  }
+  return Array.from(colSet);
+}
+
+async function attachOutputFile(info, filePath, displayTitle) {
+  const targetParentID = info.parentItem.isRegularItem() ? info.parentItem.id : undefined;
+  const collections = collectCollections(info);
+  const newAtt = await Zotero.Attachments.importFromFile({
+    file: filePath,
+    parentItemID: targetParentID,
+    libraryID: info.att.libraryID,
+    title: displayTitle,
+    ...(targetParentID ? {} : { collections }),
+  });
+  if (!targetParentID && newAtt && collections.length > 0) {
+    newAtt.setCollections(collections);
+    await newAtt.saveTx();
+  }
+  return newAtt;
+}
+
+function sanitizeFileName(name) {
+  return String(name || "bilingual_reflow")
+    .replace(/[\\/:*?"<>|\r\n]+/g, "_")
+    .replace(/^[ ._]+|[ ._]+$/g, "")
+    .slice(0, 80) || "bilingual_reflow";
+}
+
+// ---------------------------------------------------------------------------
+// Cloud Mode (Zero Local Server: MinerU Cloud API v4 + Pure JS Pipeline)
+// ---------------------------------------------------------------------------
+
+async function runCloudPipeline(info, progress) {
+  const onProgress = (pct, msg) => {
+    progress.setProgress(pct);
+    progress.setText(msg);
+  };
+
+  // 1. Parse PDF via MinerU Cloud API v4
+  const { mdText, images } = await ZBRMinerUCloud.parsePdf(
+    info.path,
+    {
+      apiToken: getPref("mineruApiToken", ""),
+      apiBase: getPref("mineruApiBase", "https://mineru.net"),
+      modelVersion: getPref("mineruModelVersion", "vlm"),
+      isOcr: Boolean(getPref("mineruIsOcr", false)),
+    },
+    onProgress
+  );
+
+  // 2. Parse Markdown blocks & translate in pure JS
+  const blocks = ZBRRenderer.parseMarkdownBlocks(mdText);
+  let titleEn = info.att.getDisplayTitle().replace(/\.pdf$/i, "");
+  for (const b of blocks) {
+    if (b.kind === "heading" && b.level === 1) {
+      titleEn = b.text;
+      break;
+    }
+  }
+
+  const translatable = blocks.filter(
+    (b) => ["heading", "paragraph", "bullet", "caption"].includes(b.kind) && !b.skip_tr
+  );
+
+  const translator = new ZBRTranslator.Translator({
+    translator: getPref("translator", "google"),
+    llmApiBase: getPref("llmApiBase", "https://api.deepseek.com/v1"),
+    llmApiKey: getPref("llmApiKey", ""),
+    llmModel: getPref("llmModel", "deepseek-chat"),
+    targetLang: getPref("targetLang", "zh-CN"),
+    customPrompt: getPref("customPrompt", ""),
+  });
+  await translator.loadCache();
+
+  for (let i = 0; i < translatable.length; i++) {
+    const b = translatable[i];
+    const pct = 60 + Math.round(((i + 1) / Math.max(1, translatable.length)) * 22);
+    onProgress(pct, t(`正在翻译段落 (${i + 1}/${translatable.length})...`, `Translating (${i + 1}/${translatable.length})...`));
+    b.zh = b.kind === "heading" ? await translator.translateHeading(b.text) : await translator.translateWithMath(b.text);
+  }
+  await translator.saveCache();
+
+  // 3. Render single-column bilingual HTML
+  onProgress(84, t("正在生成单栏双语排版 HTML...", "Rendering bilingual reflow HTML..."));
+  const htmlContent = ZBRRenderer.renderHtml(titleEn, blocks, images, {
+    fontSize: getPref("fontSize", 17),
+  });
+
+  let titleZh = "";
+  for (const b of blocks) {
+    if (b.kind === "heading" && b.level === 1 && b.zh) {
+      titleZh = b.zh.trim();
+      break;
+    }
+  }
+
+  const renameToZh = Boolean(getPref("renameToZh", true));
+  const baseTitle =
+    renameToZh && titleZh
+      ? titleZh
+      : `${info.att.getDisplayTitle().replace(/\.pdf$/i, "")} (Bilingual Reflow)`;
+  const safeStem = sanitizeFileName(baseTitle);
+
+  const tmpDir = Services.dirsvc.get("TmpD", Components.interfaces.nsIFile);
+  tmpDir.append(`zbr_out_${Date.now()}`);
+  if (!tmpDir.exists()) tmpDir.create(Components.interfaces.nsIFile.DIRECTORY_TYPE, 0o755);
+
+  const htmlPath = PathUtils.join(tmpDir.path, `${safeStem}.html`);
+  await IOUtils.writeUTF8(htmlPath, htmlContent);
+
+  const outputFormat = String(getPref("outputFormat", "pdf") || "pdf").toLowerCase();
+  const browserPath = String(getPref("browserPath", "") || "").trim();
+
+  try {
+    if (outputFormat === "html") {
+      onProgress(92, t("正在挂载双语 HTML 附件...", "Attaching bilingual HTML..."));
+      await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
+    } else {
+      onProgress(88, t("正在导出高清晰度双语 PDF...", "Exporting bilingual PDF..."));
+      const pdfPath = PathUtils.join(tmpDir.path, `${safeStem}.pdf`);
+      await ZBRPdfExporter.htmlToPdf(htmlPath, pdfPath, browserPath);
+      onProgress(94, t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF..."));
+      await attachOutputFile(info, pdfPath, baseTitle);
+      if (outputFormat === "both") {
+        await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
+      }
+    }
+  } finally {
+    try {
+      tmpDir.remove(true);
+    } catch (e) {}
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Local Server Mode (Optional Self-Hosted Python Backend)
+// ---------------------------------------------------------------------------
+
+async function isServerHealthy(serverUrl) {
+  try {
+    const r = await Zotero.HTTP.request("GET", `${serverUrl}/health`, { timeout: 1500 });
+    return r.status === 200;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function ensureLocalServerRunning(serverUrl) {
+  if (await isServerHealthy(serverUrl)) return true;
+
+  const autoLaunch = Boolean(getPref("autoLaunch", false));
+  const pythonPath = String(getPref("pythonPath", "") || "").trim();
+  const serverScriptPath = String(getPref("serverScriptPath", "") || "").trim();
+  if (!autoLaunch || !pythonPath || !serverScriptPath) return false;
+
+  try {
+    const exe = Components.classes["@mozilla.org/file/local;1"]
+      .createInstance(Components.interfaces.nsIFile);
+    exe.initWithPath(pythonPath);
+    if (!exe.exists()) return false;
+    const proc = Components.classes["@mozilla.org/process/util;1"]
+      .createInstance(Components.interfaces.nsIProcess);
+    proc.init(exe);
+    proc.runAsync([serverScriptPath], 1);
+  } catch (e) {
+    return false;
+  }
+
+  for (let i = 0; i < 20; i++) {
+    await Zotero.Promise.delay(400);
+    if (await isServerHealthy(serverUrl)) return true;
+  }
+  return false;
+}
+
+async function runLocalServerPipeline(info, progress) {
+  const serverUrl = String(getPref("serverUrl", "http://127.0.0.1:8895") || "http://127.0.0.1:8895").replace(/\/+$/, "");
+  progress.setProgress(15);
+  progress.setText(t(`正在连接本地后端：${serverUrl}...`, `Connecting to local server: ${serverUrl}...`));
+
+  const ready = await ensureLocalServerRunning(serverUrl);
+  if (!ready) {
+    throw new Error(
+      t(
+        `无法连接本地后端 (${serverUrl})。请先启动 server.py，或在设置中切回云端模式。`,
+        `Cannot reach local server (${serverUrl}). Start server.py or switch to Cloud mode in Preferences.`
+      )
+    );
+  }
+
+  progress.setProgress(30);
+  progress.setText(t(`本地 MinerU 正在解析并翻译：${info.att.getDisplayTitle()}...`, `Parsing & translating locally...`));
+
+  const payload = {
+    pdf_path: info.path,
+    pages: "all",
+    translator: getPref("translator", "google"),
+    llm_api_base: getPref("llmApiBase", "https://api.deepseek.com/v1"),
+    llm_api_key: getPref("llmApiKey", ""),
+    llm_model: getPref("llmModel", "deepseek-chat"),
+    target_lang: getPref("targetLang", "zh-CN"),
+    mineru_path: getPref("mineruPath", ""),
+    mineru_tier: getPref("mineruTier", "flash"),
+    browser_path: getPref("browserPath", ""),
+    rename_to_zh: Boolean(getPref("renameToZh", true)),
+  };
+
+  const resp = await Zotero.HTTP.request("POST", `${serverUrl}/convert`, {
+    body: JSON.stringify(payload),
+    headers: { "Content-Type": "application/json" },
+    timeout: 600000,
+  });
+
+  const data = JSON.parse(resp.responseText || "{}");
+  if (!data.ok || !data.pdf_path) {
+    throw new Error(data.error || t("后端未返回 PDF 路径", "Backend did not return a PDF path"));
+  }
+
+  progress.setProgress(88);
+  progress.setText(t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF..."));
+
+  const renameToZh = Boolean(getPref("renameToZh", true));
+  const displayTitle =
+    renameToZh && data.title_zh && data.title_zh.trim()
+      ? data.title_zh.trim()
+      : `${info.att.getDisplayTitle().replace(/\.pdf$/i, "")} (Bilingual Reflow)`;
+
+  await attachOutputFile(info, data.pdf_path, displayTitle);
+}
+
+// ---------------------------------------------------------------------------
+// Main Entry Point
+// ---------------------------------------------------------------------------
+
 async function runConvert() {
   const info = getSelectedPDFInfo();
   if (!info) {
     Zotero.alert(
       null,
-      t("单栏双语重排导出", "Bilingual Reflow Export"),
-      t("请先选中一篇带有 PDF 附件的文献，或直接选中 PDF 附件。", "Please select an item with a PDF attachment or a PDF attachment directly.")
+      t("单栏双语重排", "Bilingual Reflow"),
+      t("请先选中一篇带有 PDF 附件的文献，或直接选中 PDF 附件。", "Please select an item with a PDF attachment.")
     );
     return;
   }
 
-  const serverUrl = getServerUrl();
+  const mode = String(getPref("mode", "cloud") || "cloud").toLowerCase();
   const pw = new Zotero.ProgressWindow();
-  pw.changeHeadline(t("单栏双语重排 PDF 导出", "Bilingual Reflow PDF Export"));
+  pw.changeHeadline(t("Zotero 单栏双语重排", "Zotero Bilingual Reflow"));
   const progress = new pw.ItemProgress(
     null,
-    t(`正在连接后端服务：${serverUrl}...`, `Connecting to backend: ${serverUrl}...`)
+    mode === "cloud"
+      ? t(`准备云端解析：${info.att.getDisplayTitle()}...`, `Preparing cloud reflow: ${info.att.getDisplayTitle()}...`)
+      : t(`准备本地解析：${info.att.getDisplayTitle()}...`, `Preparing local reflow: ${info.att.getDisplayTitle()}...`)
   );
-  progress.setProgress(15);
+  progress.setProgress(5);
   pw.show();
 
   try {
-    const ready = await ensureServerRunning(serverUrl);
-    if (!ready) {
-      throw new Error(
-        t(
-          `无法连接后端服务 (${serverUrl})。请先启动 server.py，或在设置中开启自动启动并配置 Python 路径。`,
-          `Cannot reach backend (${serverUrl}). Start server.py first or configure auto-launch in Preferences.`
-        )
-      );
+    if (mode === "local") {
+      await runLocalServerPipeline(info, progress);
+    } else {
+      await runCloudPipeline(info, progress);
     }
-
-    progress.setProgress(30);
-    progress.setText(
-      t(
-        `正在使用 MinerU 解析并翻译：${info.att.getDisplayTitle()}...`,
-        `Parsing and translating: ${info.att.getDisplayTitle()}...`
-      )
-    );
-
-    const payload = {
-      pdf_path: info.path,
-      pages: "all",
-      translator: getPref("translator", "google"),
-      llm_api_base: getPref("llmApiBase", "https://api.deepseek.com/v1"),
-      llm_api_key: getPref("llmApiKey", ""),
-      llm_model: getPref("llmModel", "deepseek-chat"),
-      target_lang: getPref("targetLang", "zh-CN"),
-      mineru_path: getPref("mineruPath", ""),
-      mineru_tier: getPref("mineruTier", "flash"),
-      rename_to_zh: Boolean(getPref("renameToZh", true)),
-    };
-
-    const resp = await Zotero.HTTP.request("POST", `${serverUrl}/convert`, {
-      body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" },
-      timeout: 600000,
-    });
-
-    const data = JSON.parse(resp.responseText || "{}");
-    if (!data.ok || !data.pdf_path) {
-      throw new Error(data.error || t("后端未返回 PDF 路径", "Backend did not return a PDF path"));
-    }
-
-    progress.setProgress(85);
-    progress.setText(t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF to Zotero..."));
-
-    const targetParentID = info.parentItem.isRegularItem() ? info.parentItem.id : undefined;
-
-    // Preserve collection membership when attaching standalone PDFs
-    const colSet = new Set();
-    if (info.att.getCollections) {
-      for (const cid of info.att.getCollections()) colSet.add(cid);
-    }
-    if (info.parentItem && info.parentItem.getCollections) {
-      for (const cid of info.parentItem.getCollections()) colSet.add(cid);
-    }
-    const activeCol = Zotero.getActiveZoteroPane()?.getSelectedCollection();
-    if (activeCol && activeCol.libraryID === info.att.libraryID) {
-      colSet.add(activeCol.id);
-    }
-    const collections = Array.from(colSet);
-
-    const renameToZh = Boolean(getPref("renameToZh", true));
-    const displayTitle =
-      renameToZh && data.title_zh && data.title_zh.trim()
-        ? data.title_zh.trim()
-        : `${info.att.getDisplayTitle().replace(/\.pdf$/i, "")} (Bilingual Reflow)`;
-
-    const newAtt = await Zotero.Attachments.importFromFile({
-      file: data.pdf_path,
-      parentItemID: targetParentID,
-      libraryID: info.att.libraryID,
-      title: displayTitle,
-      ...(targetParentID ? {} : { collections }),
-    });
-
-    if (!targetParentID && newAtt && collections.length > 0) {
-      newAtt.setCollections(collections);
-      await newAtt.saveTx();
-    }
-
     progress.setProgress(100);
-    progress.setText(
-      t(
-        "完成！已自动挂载为子附件，同步后可在平板/手机端直接阅读。",
-        "Done! Attached to Zotero item and ready to sync across devices."
-      )
-    );
+    progress.setText(t("完成！已自动挂回原条目附件。", "Done! Attached to Zotero item."));
     pw.startCloseTimer(4500);
   } catch (err) {
     log(`Error: ${err}`);
     progress.setError();
     const msg = String(err && err.message ? err.message : err);
-    if (msg.includes("NetworkError") || msg.includes("status 0") || msg.includes("NS_ERROR")) {
-      progress.setText(
-        t(
-          `无法连接本地后端 (${serverUrl})，请确认 server.py 已启动。`,
-          `Cannot reach local server (${serverUrl}). Make sure server.py is running.`
-        )
-      );
-    } else {
-      progress.setText(t(`导出失败：${msg}`, `Export failed: ${msg}`));
-    }
-    pw.startCloseTimer(7000);
+    progress.setText(t(`导出失败：${msg}`, `Export failed: ${msg}`));
+    pw.startCloseTimer(8000);
   }
 }
 
@@ -269,6 +387,12 @@ function startup({ id, version, rootURI }, reason) {
   log(`Startup v${version}`);
 
   try {
+    loadModules(PLUGIN_ROOT_URI);
+  } catch (e) {
+    log(`Module load error: ${e}`);
+  }
+
+  try {
     if (Zotero.PreferencePanes && Zotero.PreferencePanes.register) {
       PREF_PANE_ID = Zotero.PreferencePanes.register({
         pluginID: PLUGIN_ID,
@@ -282,8 +406,7 @@ function startup({ id, version, rootURI }, reason) {
     log(`PreferencePane register warning: ${e}`);
   }
 
-  const wins = Zotero.getMainWindows();
-  for (const win of wins) {
+  for (const win of Zotero.getMainWindows()) {
     addMenuItem(win);
   }
 }
@@ -303,12 +426,9 @@ function shutdown({ id, version, rootURI }, reason) {
       Zotero.PreferencePanes.unregister(PREF_PANE_ID);
       PREF_PANE_ID = null;
     }
-  } catch (e) {
-    log(`PreferencePane unregister warning: ${e}`);
-  }
+  } catch (e) {}
 
-  const wins = Zotero.getMainWindows();
-  for (const win of wins) {
+  for (const win of Zotero.getMainWindows()) {
     removeMenuItem(win);
   }
 }

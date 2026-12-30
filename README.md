@@ -18,23 +18,24 @@
 
 ---
 
-平时在 iPad 或小屏设备上用 Zotero 看英文论文，双栏排版字太小，来回缩放不太方便。这个插件把 **本地 MinerU 解析 → 单栏逐段双语重排 → 无头浏览器导出 PDF → 自动回挂 Zotero 子附件** 串成了一步右键操作：
+平时在 iPad 或小屏设备上用 Zotero 看英文论文，双栏排版字太小、来回缩放不太方便。这个插件把 **MinerU 解析 → 单栏逐段双语重排 → 导出 PDF / HTML → 自动挂回 Zotero 子附件** 串成了一步右键操作：
 
-- 论文里的**插图、双语图注、表格和独立公式**都会保留（公式用 KaTeX 或从原 PDF 360 DPI 裁切，行内公式翻译前占位保护）。
-- 翻译支持 **OpenAI 兼容接口**（DeepSeek、OpenAI、SiliconFlow、本地 Ollama 等），也自带免费的 Google / MyMemory 兜底，带本地缓存不重复翻。
-- 转完自动挂回原条目下，Zotero 同步后 iPad 直接就能看。
+- **默认纯云端模式，零本地部署**：装完 `.xpi` 填一个免费的 MinerU API Token 就能用，不需要装 Python，也不用开黑框。
+- **保留插图、表格与公式**：支持独立公式卡片与行内公式占位保护，跨页断句自动拼接。
+- **高度可自定义**：支持切换云端/本地解析模式、选择免费 Google 或任意 OpenAI 兼容翻译接口、自定义翻译 Prompt、字号与输出格式（PDF / HTML / 同时输出）。
 
 <details>
-<summary>点击查看更多排版细节（公式卡片、双语列表）</summary>
+<summary>点击查看更多排版细节（插图与公式卡片）</summary>
 <br />
-<img src="docs/demo-formula-reflow.png" alt="公式卡片与双语列表效果" width="840" />
+<img src="docs/demo-formula-reflow.png" alt="插图与公式卡片效果" width="840" />
 </details>
 
 ---
 
 ## 目录
 
-- [快速开始（3 步跑通）](#快速开始3-步跑通)
+- [快速开始（零本地部署）](#快速开始零本地部署)
+- [进阶：切换本地后端部署](#进阶切换本地后端部署)
 - [插件设置说明](#插件设置说明)
 - [常见问题](#常见问题)
 - [项目结构与自行打包](#项目结构与自行打包)
@@ -42,63 +43,65 @@
 
 ---
 
-## 快速开始（3 步跑通）
+## 快速开始（零本地部署）
 
-> 适用 **Zotero 7–11** 桌面端。需要本机有 **Python 3.10+**、**MinerU CLI**，以及 **Edge / Chrome / Chromium**（用于把重排后的 HTML 打印成 PDF）。
+> 适用 **Zotero 7–11** 桌面端。导出 PDF 会自动调用系统自带的 Edge / Chrome / Chromium；如果只想导出可交互网页，也可以直接把输出格式选为 HTML。
 
-### 第 1 步：装 Zotero 插件
+### 第 1 步：安装插件
 
-1. 前往 [Releases](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) 下载 `zotero-bilingual-reflow-v*.xpi`（不需要解压）。
-2. 打开 Zotero → **工具 → 插件**，直接把 `.xpi` 拖进窗口，或点右上角齿轮选 `Install Plugin From File...`。
+1. 前往 [Releases](https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest) 下载 `zotero-bilingual-reflow-v*.xpi`（无需解压）。
+2. 打开 Zotero → **工具 → 插件**，将 `.xpi` 拖进窗口，或点右上角齿轮选 `Install Plugin From File...`。
 
-### 第 2 步：启动本地后端
+### 第 2 步：填写免费的 MinerU API Token
 
-把仓库下载到本地后，运行对应系统的脚本（首次运行会自动建 `.venv` 并装依赖）：
+1. 打开 [MinerU API 管理页面](https://mineru.net/apiManage/token) 免费注册并创建一个 API Token。
+2. 在 Zotero 打开 **设置 → 双语重排 (Bilingual Reflow)**，保持模式为默认的 **`Cloud API`**，把 Token 粘贴到 `MinerU API Token` 中。
+
+### 第 3 步：右键转换
+
+回到文献列表，右键任意带 PDF 的文献（或直接右键 PDF 附件），点击 **「生成单栏双语重排 PDF」**，等待进度条完成即可在原条目下看到新生成的双语附件。
+
+---
+
+## 进阶：切换本地后端部署
+
+如果云端免费额度不够用，或者有未发表论文希望**完全离线在本地解析**，可以切换到本地 Python 后端模式（需本机有 Python 3.10+ 与 MinerU CLI）：
+
+1. 下载本仓库后，运行对应系统的启动脚本：
 
 | 系统 | 首次安装依赖 | 启动后端（默认 `127.0.0.1:8895`） |
 | :--- | :--- | :--- |
 | **Windows** | 双击 `scripts\install.bat` | 双击 `scripts\start_server.bat` |
 | **macOS / Linux** | `./scripts/install.sh` | `./scripts/start_server.sh` |
 
-> [!TIP]
-> 如果不想每次手动开终端窗口，可以在 Zotero 的 **设置 → 双语重排** 里勾上「服务未启动时自动静默拉起」，填上 `pythonw.exe`（macOS/Linux 填 `python3`）和 `server/server.py` 的路径即可。
-
-### 第 3 步：测试连接并右键转换
-
-1. 打开 Zotero **设置 → 双语重排 (Bilingual Reflow)**，点击 **Test Connection / 测试连接**，看到 `OK (MinerU: Found, Browser: Found)` 就说明环境通了。
-2. 回到文献列表，右键任意带 PDF 的文献（或直接右键 PDF 附件），点 **「生成单栏双语重排 PDF」**，等进度条走完就会自动挂到子附件里。
+2. 在 Zotero **设置 → 双语重排** 中将 `Mode` 切换为 **`Local Server`**，点 `Test Local Server` 确认连通即可（也可勾选自动静默拉起，免去每次手动开终端）。
 
 ---
 
 ## 插件设置说明
 
-在 Zotero **设置 → 双语重排 (Bilingual Reflow)** 中可以按需修改（也可以直接改 `server/config.json`）：
-
 | 设置项 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| **Server URL** | `http://127.0.0.1:8895` | 本地或局域网后端地址 |
-| **Auto-launch** | 关闭 | 后端没启动时由插件后台自动拉起（需填 Python 和 `server.py` 路径） |
-| **Engine** | `google` | 默认 `google` 免 Key 直接使用；也可切到 `openai` 填写自定义兼容接口 |
-| **API Base / Key / Model** | DeepSeek 默认地址 | 任意 OpenAI 兼容接口都能填（DeepSeek、OpenAI、SiliconFlow、Ollama 等） |
-| **MinerU CLI Path** | 留空自动探测 | 如果 `mineru` 装在单独的 conda/venv 里，直接填 `mineru.exe` / `mineru` 路径 |
-| **MinerU Tier** | `flash` | `flash` 速度快，`standard` 精度更高 |
-| **Rename to translated title** | 开启 | 导出后的 PDF 附件自动以翻译后的中文标题命名 |
+| **Mode** | `cloud` | `cloud` 零本地部署（MinerU 官方 API）；`local` 连接本地 Python 后端 |
+| **MinerU API Token / Base** | `https://mineru.net` | 云端模式必填 Token；支持自定义 API Base 指向自建代理 |
+| **Model / Force OCR** | `vlm` / 关闭 | 可选 `vlm` 或 `pipeline`；扫描版 PDF 可勾选强制 OCR |
+| **Engine** | `google` | 默认 `google` 免 Key 直接使用；也可切到 `openai` 填写自定义兼容接口与 Prompt |
+| **Output Format** | `pdf` | 支持 `PDF`、`HTML`（自带双语/护眼/暗色切换）或 `PDF + HTML` |
+| **Base Font Size** | `17` | 正文基础字号（12–24 px） |
+| **Use translated title** | 开启 | 导出附件自动使用译文标题命名 |
 
 ---
 
 ## 常见问题
 
-**Q：提示找不到 MinerU 怎么办？**  
-确认本机已经装好 MinerU CLI。如果它不在系统 `PATH` 里，去 Zotero 设置里的 `MinerU CLI Path` 直接填绝对路径（比如 `D:\envs\mineru\Scripts\mineru.exe`）。
+**Q：云端模式报错或提示额度不足？**  
+先检查 `MinerU API Token` 是否填写正确、是否过期；若当日云端免费额度用完，可按上方说明切换为 `Local Server` 模式在本地解析。
 
 **Q：Google 翻译超时或连接不上怎么办？**  
 如果当前网络直连 Google 不稳定，可以在设置里把 Engine 切换为 `OpenAI-Compatible LLM`，自行填写兼容接口地址与 API Key（支持 DeepSeek、OpenAI、Ollama 等）。
 
-**Q：为什么重排后的 PDF 里某张图没有显示？**  
-正常情况下会先通过 MinerU 读取插图，读不到时会自动按图注位置从原 PDF 260 DPI 裁切补救；极少数跨页或无图注的扫描件可能会漏图，遇到具体论文欢迎提 Issue 附上链接一起改。
-
-**Q：转换出来的 HTML 还能自己看吗？**  
-可以，中间生成的单栏双语 HTML 会保留在 `server/work/<论文名>/` 下，用浏览器打开自带「双语/仅英文/仅中文」切换、字号调节和护眼/暗色模式。
+**Q：提示找不到 Edge / Chrome 无法导出 PDF？**  
+可以在设置里的 `Browser Path` 手动填浏览器路径，或者直接把 `Output Format` 切换为 `HTML`（Zotero 7 原生支持直接打开阅读）。
 
 ---
 
@@ -106,14 +109,18 @@
 
 ```text
 zotero-bilingual-reflow/
-├── zotero-plugin/   # Zotero 7+ 插件前端（manifest、bootstrap、设置页）
-├── server/          # 本地 Python 后端与重排渲染器（server.py、renderer.py）
-├── scripts/         # Windows / macOS / Linux 安装与启动脚本
-├── docs/            # 效果截图与全文样张 PDF
-└── build_xpi.py     # 打包 .xpi 脚本
+├── zotero-plugin/
+│   ├── manifest.json          # 插件元数据
+│   ├── bootstrap.js           # 插件入口（云端 / 本地双模式调度）
+│   ├── preferences.xhtml/js   # Zotero 7+ 原生设置页
+│   └── modules/               # 纯 JS 模块（MinerU 云端、翻译、重排渲染、PDF 导出）
+├── server/                    # 可选本地 Python 后端（server.py、renderer.py）
+├── scripts/                   # Windows / macOS / Linux 一键安装与启动脚本
+├── docs/                      # 效果截图与全文样张 PDF
+└── build_xpi.py               # 打包 .xpi 脚本
 ```
 
-修改 `zotero-plugin/` 后，在根目录运行即可重新打出 `.xpi`：
+修改 `zotero-plugin/` 后，在根目录运行即可重新打包：
 
 ```bash
 python build_xpi.py
