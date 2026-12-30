@@ -220,6 +220,7 @@ class Translator:
                 zh_prot = self._translate_google_clients5(protected)
             if not zh_prot:
                 zh_prot = self._translate_mymemory(protected)
+            zh_prot = re.sub(r"</?g(?:\s+[^>]*)?>", "", zh_prot, flags=re.I)
             zh_prot = re.sub(r"\s*\n\s*", "", zh_prot).strip()
             if zh_prot:
                 self.cache[key] = zh_prot
@@ -932,6 +933,25 @@ def main():
     ]
     print(f"[1/2] Parsed {len(blocks)} blocks ({len(translatable)} translatable) from {md_path.name}")
 
+    ACADEMIC_HEADING_ZH = {
+        "abstract": "摘要",
+        "introduction": "引言",
+        "related work": "相关工作",
+        "background": "研究背景",
+        "method": "方法",
+        "methods": "方法",
+        "methodology": "方法论",
+        "experiments": "实验",
+        "results": "实验结果",
+        "discussion": "讨论",
+        "conclusion": "结论",
+        "conclusions": "结论",
+        "acknowledgments": "致谢",
+        "acknowledgements": "致谢",
+        "references": "参考文献",
+        "highlights": "研究亮点",
+    }
+
     translator = Translator(
         cache_path=cache_path,
         provider=args.translator,
@@ -942,7 +962,12 @@ def main():
     )
     for idx, b in enumerate(translatable, 1):
         print(f"      ({idx}/{len(translatable)}) {b['text'][:48]}...")
-        b["zh"] = translator.translate_with_math(b["text"])
+        clean_h = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", b["text"].strip()).strip().lower()
+        if b["kind"] == "heading" and args.target_lang.lower().startswith("zh") and clean_h in ACADEMIC_HEADING_ZH:
+            prefix = b["text"].strip()[: len(b["text"].strip()) - len(re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", b["text"].strip()))]
+            b["zh"] = f"{prefix}{ACADEMIC_HEADING_ZH[clean_h]}"
+        else:
+            b["zh"] = translator.translate_with_math(b["text"])
     translator.save_cache()
 
     print(f"[2/2] Rendering Bilingual Reflow HTML -> {out_path}")
