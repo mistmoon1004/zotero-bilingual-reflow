@@ -10,8 +10,8 @@ bilingual reading page:
   - Inline LaTeX ($...$) protected during translation via placeholders and rendered by KaTeX
   - Display equations ($$...$$) rendered inside soft light-gray rounded cards
   - 360-DPI auto-trimmed formula cropping from original PDF when MinerU emits formula images
-  - Pluggable translation backends: OpenAI-compatible LLM API (DeepSeek/OpenAI/Ollama/etc.)
-    or free Google Translate + MyMemory fallback, with local JSON caching.
+  - Pluggable translation backends: Bing Edge Translate (free, direct in China)
+    or OpenAI-compatible LLM API (DeepSeek/OpenAI/Ollama/etc.), with local JSON caching.
 """
 
 import argparse
@@ -182,21 +182,36 @@ def escape_html_keep_math(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Pluggable Translator (OpenAI-compatible LLM / Google + MyMemory) with cache
+# Pluggable Translator (Bing Edge Direct / OpenAI-compatible LLM) with cache
 # ---------------------------------------------------------------------------
+
+EDGE_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36 Edg/113.0.1774.42"
+)
+
+
+def to_bing_lang(lang: str) -> str:
+    l = (lang or "zh-CN").strip().lower()
+    if l in {"zh-cn", "zh", "zh-hans", "zh-chs"}:
+        return "zh-CHS"
+    if l in {"zh-tw", "zh-hant", "zh-cht"}:
+        return "zh-CHT"
+    return lang or "zh-CHS"
+
 
 class Translator:
     def __init__(
         self,
         cache_path: Path,
-        provider: str = "google",
+        provider: str = "bing",
         llm_api_base: str = "",
         llm_api_key: str = "",
         llm_model: str = "deepseek-chat",
         target_lang: str = "zh-CN",
     ):
         self.cache_path = cache_path
-        self.provider = (provider or "google").strip().lower()
+        self.provider = (provider or "bing").strip().lower()
         self.llm_api_base = (llm_api_base or "https://api.deepseek.com/v1").rstrip("/")
         self.llm_api_key = (llm_api_key or "").strip()
         self.llm_model = (llm_model or "deepseek-chat").strip()
@@ -213,7 +228,8 @@ class Translator:
         self.cache_path.write_text(json.dumps(self.cache, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def _cache_key(self, protected: str) -> str:
-        sig = f"{self.provider}|{self.llm_model if self.provider == 'openai' else ''}|{self.target_lang}|{protected}"
+        is_llm = self.provider not in {"", "bing"}
+        sig = f"{self.provider}|{self.llm_model if is_llm else ''}|{self.target_lang}|{protected}"
         return hashlib.md5(sig.encode("utf-8")).hexdigest()
 
     def translate_with_math(self, text: str) -> str:
@@ -226,12 +242,10 @@ class Translator:
             zh_prot = self.cache[key]
         else:
             zh_prot = ""
-            if self.provider == "openai":
+            if self.provider not in {"", "bing"}:
                 zh_prot = self._translate_openai(protected)
             if not zh_prot:
-                zh_prot = self._translate_google_clients5(protected)
-            if not zh_prot:
-                zh_prot = self._translate_mymemory(protected)
+                zh_prot = self._translate_bing(protected)
             zh_prot = re.sub(r"</?g(?:\s+[^>]*)?>", "", zh_prot, flags=re.I)
             zh_prot = re.sub(r"\s*\n\s*", "", zh_prot).strip()
             if zh_prot:
@@ -277,52 +291,24 @@ class Translator:
             print(f"  [LLM translate warn] {e}")
         return ""
 
-    def _translate_google_clients5(self, text: str) -> str:
+    def _translate_bing(self, text: str) -> str:
         try:
-            r = requests.get(
-                "https://clients5.google.com/translate_a/t",
-                params={"client": "dict-chrome-ex", "sl": "auto", "tl": self.target_lang, "q": text},
-                headers={"User-Agent": "Mozilla/5.0"},
+            r = requests.post(
+                "https://edge.microsoft.com/translate/translatetext",
+                params={"from": "", "to": to_bing_lang(self.target_lang), "isEnterpriseClient": "false"},
+                headers={"Content-Type": "application/json", "User-Agent": EDGE_UA},
+                json=[text],
                 timeout=15,
             )
             r.raise_for_status()
             data = r.json()
             if isinstance(data, list) and data:
-                if isinstance(data[0], str):
-                    return "".join(data).strip()
-                if isinstance(data[0], list):
-                    return "".join(str(x[0]) for x in data if x).strip()
+                trs = data[0].get("translations") or []
+                if trs and trs[0].get("text"):
+                    return str(trs[0]["text"]).strip()
         except Exception as e:
-            print(f"  [Google warn] {e}")
+            print(f"  [Bing warn] {e}")
         return ""
-
-    def _translate_mymemory(self, text: str) -> str:
-        try:
-            sentences = re.split(r"(?<=[.!?])\s+", text)
-            chunks, cur = [], ""
-            for s in sentences:
-                if len(cur) + len(s) + 1 <= 440:
-                    cur = f"{cur} {s}".strip()
-                else:
-                    if cur:
-                        chunks.append(cur)
-                    cur = s[:440]
-            if cur:
-                chunks.append(cur)
-            out = []
-            for ch in chunks:
-                r = requests.get(
-                    "https://api.mymemory.translated.net/get",
-                    params={"q": ch, "langpair": f"en|{self.target_lang}"},
-                    timeout=15,
-                )
-                r.raise_for_status()
-                tr = r.json().get("responseData", {}).get("translatedText", "").strip()
-                if tr:
-                    out.append(tr)
-            return "".join(out).strip()
-        except Exception:
-            return ""
 
 
 # ---------------------------------------------------------------------------
@@ -1067,7 +1053,7 @@ def main():
     parser.add_argument("--pdf", default=None, help="Optional original PDF path for 360-DPI formula cropping")
     parser.add_argument("--output", "-o", default=None, help="Output HTML path")
     parser.add_argument("--mineru", default="", help="Optional MinerU executable path")
-    parser.add_argument("--translator", default="google", choices=["google", "openai"], help="Translation backend")
+    parser.add_argument("--translator", default="bing", choices=["bing", "openai"], help="Translation backend")
     parser.add_argument("--llm-api-base", default="", help="OpenAI-compatible API base URL")
     parser.add_argument("--llm-api-key", default="", help="OpenAI-compatible API key")
     parser.add_argument("--llm-model", default="deepseek-chat", help="OpenAI-compatible model name")

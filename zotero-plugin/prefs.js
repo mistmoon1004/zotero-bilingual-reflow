@@ -9,7 +9,7 @@ pref("extensions.zotero-bilingual-reflow.pythonPath", "");
 pref("extensions.zotero-bilingual-reflow.serverScriptPath", "");
 pref("extensions.zotero-bilingual-reflow.mineruPath", "");
 pref("extensions.zotero-bilingual-reflow.mineruTier", "flash");
-pref("extensions.zotero-bilingual-reflow.translator", "google");
+pref("extensions.zotero-bilingual-reflow.translator", "bing");
 pref("extensions.zotero-bilingual-reflow.llmApiBase", "https://api.deepseek.com/v1");
 pref("extensions.zotero-bilingual-reflow.llmApiKey", "");
 pref("extensions.zotero-bilingual-reflow.llmModel", "deepseek-chat");

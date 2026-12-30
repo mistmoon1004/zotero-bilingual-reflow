@@ -148,7 +148,7 @@ async function runCloudPipeline(info, progress) {
   );
 
   const translator = new ZBRTranslator.Translator({
-    translator: getPref("translator", "google"),
+    translator: getPref("translator", "bing"),
     llmApiBase: getPref("llmApiBase", "https://api.deepseek.com/v1"),
     llmApiKey: getPref("llmApiKey", ""),
     llmModel: getPref("llmModel", "deepseek-chat"),
@@ -277,11 +277,11 @@ async function runLocalServerPipeline(info, progress) {
   progress.setProgress(30);
   progress.setText(t(`本地 MinerU 正在解析并翻译：${info.att.getDisplayTitle()}...`, `Parsing & translating locally...`));
 
-  const rawTranslator = String(getPref("translator", "google") || "google").toLowerCase();
+  const rawTranslator = String(getPref("translator", "bing") || "bing").toLowerCase();
   const payload = {
     pdf_path: info.path,
     pages: "all",
-    translator: rawTranslator === "google" ? "google" : "openai",
+    translator: rawTranslator === "bing" ? "bing" : "openai",
     llm_api_base: getPref("llmApiBase", "https://api.deepseek.com/v1"),
     llm_api_key: getPref("llmApiKey", ""),
     llm_model: getPref("llmModel", "deepseek-chat"),

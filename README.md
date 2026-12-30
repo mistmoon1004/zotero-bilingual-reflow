@@ -22,7 +22,7 @@
 
 - **默认纯云端模式，零本地部署**：装完 `.xpi` 填一个免费的 MinerU API Token 就能用，不需要装 Python，也不用开黑框。
 - **保留插图、表格与公式**：支持独立公式卡片与行内公式占位保护，跨页断句自动拼接。
-- **高度可自定义**：支持切换云端/本地解析模式、选择免费 Google 或任意 OpenAI 兼容翻译接口、自定义翻译 Prompt、字号与输出格式（PDF / HTML / 同时输出）。
+- **高度可自定义**：支持切换云端/本地解析模式、默认免费 Bing 微软翻译（国内直连免代理）或任意 OpenAI 兼容翻译接口、自定义翻译 Prompt、字号与输出格式（PDF / HTML / 同时输出）。
 
 <details>
 <summary>点击查看更多排版细节（插图与公式卡片）</summary>
@@ -85,7 +85,7 @@
 | **Mode** | `cloud` | `cloud` 零本地部署（MinerU 官方 API）；`local` 连接本地 Python 后端 |
 | **MinerU API Token / Base** | `https://mineru.net` | 云端模式必填 Token；支持自定义 API Base 指向自建代理 |
 | **Model / Force OCR** | `vlm` / 关闭 | 可选 `vlm` 或 `pipeline`；扫描版 PDF 可勾选强制 OCR |
-| **Engine** | `google` | 默认 `google` 免 Key 直接使用；也可切到 `openai` 填写自定义兼容接口与 Prompt |
+| **Engine** | `bing` | 默认 Bing 微软翻译（免 Key、国内直连）；也可切换 DeepSeek / OpenAI / 硅基流动 / 智谱 / Ollama / 自定义兼容接口 |
 | **Output Format** | `pdf` | 支持 `PDF`、`HTML`（自带双语/护眼/暗色切换）或 `PDF + HTML` |
 | **Base Font Size** | `16` | 正文基础字号（12–24 px，默认采用 W3C 标准 16px） |
 | **Use translated title** | 开启 | 导出附件自动使用译文标题命名 |
@@ -97,8 +97,8 @@
 **Q：云端模式报错或提示额度不足？**  
 先检查 `MinerU API Token` 是否填写正确、是否过期；若当日云端免费额度用完，可按上方说明切换为 `Local Server` 模式在本地解析。
 
-**Q：Google 翻译超时或连接不上怎么办？**  
-如果当前网络直连 Google 不稳定，可以在设置里把 Engine 切换为 `OpenAI-Compatible LLM`，自行填写兼容接口地址与 API Key（支持 DeepSeek、OpenAI、Ollama 等）。
+**Q：想换其他翻译引擎怎么办？**  
+默认使用免 Key 国内直连的 Bing 微软翻译；也可以在设置里切换 DeepSeek、OpenAI、硅基流动、智谱 GLM、Ollama 或自定义 OpenAI 兼容接口，点「获取模型」选择模型并用「测试翻译」验证。
 
 **Q：提示找不到 Edge / Chrome 无法导出 PDF？**  
 可以在设置里的 `Browser Path` 手动填浏览器路径，或者直接把 `Output Format` 切换为 `HTML`（Zotero 7 原生支持直接打开阅读）。

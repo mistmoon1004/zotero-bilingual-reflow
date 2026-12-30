@@ -1,6 +1,9 @@
-/* Zotero Bilingual Reflow - Pluggable Pure-JS Translator with Formula Protection */
+/* Zotero Bilingual Reflow - Pluggable Pure-JS Translator (Bing Direct + OpenAI-Compatible LLM) */
 
 var ZBRTranslator = (function () {
+  const EDGE_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36 Edg/113.0.1774.42";
+
   const ACADEMIC_HEADING_ZH = {
     abstract: "摘要",
     introduction: "引言",
@@ -19,6 +22,13 @@ var ZBRTranslator = (function () {
     references: "参考文献",
     highlights: "研究亮点",
   };
+
+  function toBingLang(lang) {
+    const l = String(lang || "zh-CN").trim().toLowerCase();
+    if (l === "zh-cn" || l === "zh" || l === "zh-hans" || l === "zh-chs") return "zh-CHS";
+    if (l === "zh-tw" || l === "zh-hant" || l === "zh-cht") return "zh-CHT";
+    return lang || "zh-CHS";
+  }
 
   function protectInlineMath(text) {
     const store = {};
@@ -62,7 +72,7 @@ var ZBRTranslator = (function () {
 
   class Translator {
     constructor(opts) {
-      this.provider = (opts.translator || "google").toLowerCase();
+      this.provider = (opts.translator || "bing").toLowerCase();
       this.apiBase = (opts.llmApiBase || "https://api.deepseek.com/v1").replace(/\/+$/, "");
       this.apiKey = (opts.llmApiKey || "").trim();
       this.model = (opts.llmModel || "deepseek-chat").trim();
@@ -108,7 +118,7 @@ var ZBRTranslator = (function () {
       const trimmed = (text || "").trim();
       if (!trimmed) return "";
       const { protectedText, store } = protectInlineMath(trimmed);
-      const isLlm = this.provider && this.provider !== "google";
+      const isLlm = this.provider && this.provider !== "bing";
       const key = simpleHash(`${this.provider}|${isLlm ? this.model : ""}|${this.targetLang}|${protectedText}`);
 
       let zhProt = this.cache[key] || "";
@@ -117,10 +127,7 @@ var ZBRTranslator = (function () {
           zhProt = await this._translateOpenAI(protectedText);
         }
         if (!zhProt) {
-          zhProt = await this._translateGoogle(protectedText);
-        }
-        if (!zhProt) {
-          zhProt = await this._translateMyMemory(protectedText);
+          zhProt = await this._translateBing(protectedText);
         }
         zhProt = cleanTranslatedText(zhProt);
         if (zhProt) {
@@ -160,49 +167,27 @@ var ZBRTranslator = (function () {
       }
     }
 
-    async _translateGoogle(text) {
+    async _translateBing(text) {
       try {
-        const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${encodeURIComponent(this.targetLang)}&q=${encodeURIComponent(text)}`;
-        const resp = await Zotero.HTTP.request("GET", url, { timeout: 15000 });
+        const to = encodeURIComponent(toBingLang(this.targetLang));
+        const url = `https://edge.microsoft.com/translate/translatetext?from=&to=${to}&isEnterpriseClient=false`;
+        const resp = await Zotero.HTTP.request("POST", url, {
+          headers: {
+            "Content-Type": "application/json",
+            "User-Agent": EDGE_UA,
+          },
+          body: JSON.stringify([text]),
+          timeout: 15000,
+        });
         const data = JSON.parse(resp.responseText || "[]");
-        if (Array.isArray(data) && data.length) {
-          if (typeof data[0] === "string") return data.join("").trim();
-          if (Array.isArray(data[0])) return data.map((x) => (x && x[0] ? String(x[0]) : "")).join("").trim();
-        }
+        const out = data?.[0]?.translations?.[0]?.text;
+        return out ? String(out).trim() : "";
       } catch (e) {
-        Zotero.debug(`[BilingualReflow] Google translate warn: ${e}`);
-      }
-      return "";
-    }
-
-    async _translateMyMemory(text) {
-      try {
-        const sentences = text.split(/(?<=[.!?])\s+/);
-        const chunks = [];
-        let cur = "";
-        for (const s of sentences) {
-          if (cur.length + s.length + 1 <= 440) {
-            cur = `${cur} ${s}`.trim();
-          } else {
-            if (cur) chunks.push(cur);
-            cur = s.slice(0, 440);
-          }
-        }
-        if (cur) chunks.push(cur);
-        const out = [];
-        for (const ch of chunks) {
-          const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(ch)}&langpair=${encodeURIComponent(`en|${this.targetLang}`)}`;
-          const resp = await Zotero.HTTP.request("GET", url, { timeout: 15000 });
-          const data = JSON.parse(resp.responseText || "{}");
-          const tr = data?.responseData?.translatedText?.trim();
-          if (tr) out.push(tr);
-        }
-        return out.join("").trim();
-      } catch (e) {
+        Zotero.debug(`[BilingualReflow] Bing translate warn: ${e}`);
         return "";
       }
     }
   }
 
-  return { Translator, protectInlineMath, restoreInlineMath, cleanTranslatedText };
+  return { Translator, protectInlineMath, restoreInlineMath, cleanTranslatedText, toBingLang };
 })();

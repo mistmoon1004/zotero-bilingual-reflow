@@ -42,7 +42,7 @@ DEFAULT_CONFIG = {
     "mineru_path": "",
     "mineru_tier": "flash",
     "browser_path": "",
-    "translator": "google",
+    "translator": "bing",
     "llm_api_base": "https://api.deepseek.com/v1",
     "llm_api_key": "",
     "llm_model": "deepseek-chat",
@@ -203,7 +203,7 @@ def convert_pdf(pdf_path_str: str, options: dict, base_cfg: dict) -> dict:
     if r1.returncode != 0 or not md_path.exists():
         raise RuntimeError(f"MinerU parse failed: {r1.stderr or r1.stdout}")
 
-    print(f"[2/3] Rendering Bilingual Reflow HTML ({cfg.get('translator', 'google')}): {html_path.name}")
+    print(f"[2/3] Rendering Bilingual Reflow HTML ({cfg.get('translator', 'bing')}): {html_path.name}")
     render_cmd = [
         sys.executable,
         str(RENDERER),
@@ -211,7 +211,7 @@ def convert_pdf(pdf_path_str: str, options: dict, base_cfg: dict) -> dict:
         "--pdf", str(pdf_path),
         "-o", str(html_path),
         "--mineru", str(mineru_exe),
-        "--translator", cfg.get("translator", "google"),
+        "--translator", cfg.get("translator", "bing"),
         "--llm-api-base", cfg.get("llm_api_base", ""),
         "--llm-api-key", cfg.get("llm_api_key", ""),
         "--llm-model", cfg.get("llm_model", "deepseek-chat"),

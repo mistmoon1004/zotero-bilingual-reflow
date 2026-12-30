@@ -39,7 +39,7 @@
     { id: "zbr-serverScriptPath", key: "serverScriptPath", type: "string", def: "" },
     { id: "zbr-mineruPath", key: "mineruPath", type: "string", def: "" },
     { id: "zbr-mineruTier", key: "mineruTier", type: "menulist", def: "flash" },
-    { id: "zbr-translator", key: "translator", type: "menulist", def: "google" },
+    { id: "zbr-translator", key: "translator", type: "menulist", def: "bing" },
     { id: "zbr-llmApiBase", key: "llmApiBase", type: "string", def: "https://api.deepseek.com/v1" },
     { id: "zbr-llmApiKey", key: "llmApiKey", type: "string", def: "" },
     { id: "zbr-llmModel", key: "llmModel", type: "string", def: "deepseek-chat" },
@@ -143,8 +143,8 @@
     document.getElementById("zbr-cloud-section")?.classList.toggle("zbr-hidden", mode !== "cloud");
     document.getElementById("zbr-local-section")?.classList.toggle("zbr-hidden", mode !== "local");
 
-    const engine = document.getElementById("zbr-translator")?.value || "google";
-    document.getElementById("zbr-llm-section")?.classList.toggle("zbr-hidden", engine === "google");
+    const engine = document.getElementById("zbr-translator")?.value || "bing";
+    document.getElementById("zbr-llm-section")?.classList.toggle("zbr-hidden", engine === "bing");
 
     const baseEl = document.getElementById("zbr-llmApiBase");
     if (baseEl) {
@@ -268,18 +268,23 @@
 
   async function testTranslation(statusEl) {
     saveAllFields();
-    const engine = String(getPref("translator", "google") || "google").toLowerCase();
+    const engine = String(getPref("translator", "bing") || "bing").toLowerCase();
     statusEl.textContent = "测试中...";
 
     try {
-      if (engine === "google") {
-        const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=zh-CN&tl=en&q=${encodeURIComponent("你好")}`;
-        const resp = await Zotero.HTTP.request("GET", url, { timeout: 10000 });
+      if (engine === "bing") {
+        const url = "https://edge.microsoft.com/translate/translatetext?from=zh-CHS&to=en&isEnterpriseClient=false";
+        const resp = await Zotero.HTTP.request("POST", url, {
+          headers: {
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36 Edg/113.0.1774.42",
+          },
+          body: JSON.stringify(["你好"]),
+          timeout: 12000,
+        });
         const data = JSON.parse(resp.responseText || "[]");
-        const out = Array.isArray(data)
-          ? (typeof data[0] === "string" ? data.join("") : data.map((x) => x?.[0] || "").join(""))
-          : "";
-        statusEl.textContent = out ? `✓ 测试通过（你好 → ${out.trim().slice(0, 24)}）` : "✗ Google 无返回";
+        const out = data?.[0]?.translations?.[0]?.text || "";
+        statusEl.textContent = out ? `✓ 测试通过（你好 → ${out.trim().slice(0, 24)}）` : "✗ Bing 无返回";
       } else {
         const apiBase = String(getPref("llmApiBase", "") || "").replace(/\/+$/, "");
         const apiKey = String(getPref("llmApiKey", "") || "").trim();
@@ -351,8 +356,8 @@
     }
 
     // Initialize model dropdown for current translator
-    const curEngine = String(getPref("translator", "google") || "google");
-    if (curEngine !== "google") {
+    const curEngine = String(getPref("translator", "bing") || "bing");
+    if (curEngine !== "bing") {
       applyPreset(curEngine, true);
     }
 
