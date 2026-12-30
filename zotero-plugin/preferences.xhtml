@@ -18,7 +18,7 @@
     }
     .zbr-row {
       display: grid;
-      grid-template-columns: 120px 1fr;
+      grid-template-columns: 115px 1fr;
       align-items: center;
       gap: 8px 12px;
       margin-bottom: 8px;
@@ -36,7 +36,18 @@
       font-size: 12.5px;
       font-family: inherit;
     }
+    .zbr-row input[readonly] {
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
     .zbr-row menulist { width: 100%; margin: 0; }
+    .zbr-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .zbr-inline menulist { flex: 1; }
     .zbr-check {
       display: flex;
       align-items: center;
@@ -121,16 +132,25 @@
 
     <html:div id="zbr-llm-section" class="zbr-hidden">
       <html:div class="zbr-row">
-        <html:label for="zbr-llmApiKey">API Key</html:label>
-        <html:input id="zbr-llmApiKey" type="password" placeholder="sk-..." />
-      </html:div>
-      <html:div id="zbr-llm-url-row" class="zbr-row">
         <html:label for="zbr-llmApiBase">API 地址</html:label>
         <html:input id="zbr-llmApiBase" type="text" placeholder="https://api.deepseek.com/v1" />
       </html:div>
-      <html:div id="zbr-llm-model-row" class="zbr-row">
-        <html:label for="zbr-llmModel">模型名</html:label>
-        <html:input id="zbr-llmModel" type="text" placeholder="deepseek-chat" />
+      <html:div class="zbr-row">
+        <html:label for="zbr-llmApiKey">API Key</html:label>
+        <html:input id="zbr-llmApiKey" type="password" placeholder="sk-..." />
+      </html:div>
+      <html:div class="zbr-row">
+        <html:label>模型</html:label>
+        <html:div class="zbr-inline">
+          <menulist id="zbr-llmModelSelect">
+            <menupopup id="zbr-llmModelPopup"></menupopup>
+          </menulist>
+          <button id="zbr-fetchModelsBtn" label="获取模型" />
+        </html:div>
+      </html:div>
+      <html:div id="zbr-llm-custom-model-row" class="zbr-row zbr-hidden">
+        <html:label for="zbr-llmModel">自定义模型名</html:label>
+        <html:input id="zbr-llmModel" type="text" placeholder="输入模型 ID" />
       </html:div>
     </html:div>
 

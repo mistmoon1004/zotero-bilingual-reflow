@@ -1,14 +1,30 @@
-/* Zotero Bilingual Reflow - Preferences Script (Minimalist UI + Full Test Connection) */
+/* Zotero Bilingual Reflow - Preferences Script */
 
 (function () {
   const PREF_PREFIX = "extensions.zotero-bilingual-reflow.";
+  const MANUAL_MODEL_VALUE = "__manual__";
 
   const LLM_PRESETS = {
-    deepseek: { apiBase: "https://api.deepseek.com/v1", model: "deepseek-chat" },
-    openai: { apiBase: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-    siliconflow: { apiBase: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen2.5-7B-Instruct" },
-    zhipu: { apiBase: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash" },
-    ollama: { apiBase: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
+    deepseek: {
+      apiBase: "https://api.deepseek.com/v1",
+      models: ["deepseek-chat", "deepseek-reasoner"],
+    },
+    openai: {
+      apiBase: "https://api.openai.com/v1",
+      models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
+    },
+    siliconflow: {
+      apiBase: "https://api.siliconflow.cn/v1",
+      models: ["Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2.5-72B-Instruct", "deepseek-ai/DeepSeek-V3"],
+    },
+    zhipu: {
+      apiBase: "https://open.bigmodel.cn/api/paas/v4",
+      models: ["glm-4-flash", "glm-4-plus", "glm-4-air"],
+    },
+    ollama: {
+      apiBase: "http://127.0.0.1:11434/v1",
+      models: ["qwen2.5:7b", "qwen2.5:14b", "llama3.1:8b"],
+    },
   };
 
   const FIELDS = [
@@ -18,7 +34,7 @@
     { id: "zbr-mineruModelVersion", key: "mineruModelVersion", type: "menulist", def: "vlm" },
     { id: "zbr-mineruIsOcr", key: "mineruIsOcr", type: "bool", def: false },
     { id: "zbr-serverUrl", key: "serverUrl", type: "string", def: "http://127.0.0.1:8895" },
-    { id: "zbr-autoLaunch", key: "autoLaunch", type: "bool", def: false },
+    { id: "zbr-autoLaunch", key: "autoLaunch", type: "bool", def: true },
     { id: "zbr-pythonPath", key: "pythonPath", type: "string", def: "" },
     { id: "zbr-serverScriptPath", key: "serverScriptPath", type: "string", def: "" },
     { id: "zbr-mineruPath", key: "mineruPath", type: "string", def: "" },
@@ -46,23 +62,79 @@
     Zotero.Prefs.set(PREF_PREFIX + key, val, true);
   }
 
-  function applyPreset(engineValue) {
+  function populateModelMenu(models, selectedModel) {
+    const selectEl = document.getElementById("zbr-llmModelSelect");
+    const popupEl = document.getElementById("zbr-llmModelPopup");
+    const manualInput = document.getElementById("zbr-llmModel");
+    if (!selectEl || !popupEl) return;
+
+    while (popupEl.firstChild) {
+      popupEl.removeChild(popupEl.firstChild);
+    }
+
+    const unique = Array.from(new Set((models || []).filter(Boolean)));
+    const cur = (selectedModel || "").trim();
+    if (cur && !unique.includes(cur)) {
+      unique.unshift(cur);
+    }
+
+    for (const m of unique) {
+      const mi = document.createXULElement("menuitem");
+      mi.setAttribute("value", m);
+      mi.setAttribute("label", m);
+      popupEl.appendChild(mi);
+    }
+
+    const manualItem = document.createXULElement("menuitem");
+    manualItem.setAttribute("value", MANUAL_MODEL_VALUE);
+    manualItem.setAttribute("label", "手动输入模型名...");
+    popupEl.appendChild(manualItem);
+
+    if (cur && unique.includes(cur)) {
+      selectEl.value = cur;
+      if (manualInput) manualInput.value = cur;
+    } else if (unique.length > 0) {
+      selectEl.value = unique[0];
+      if (manualInput) manualInput.value = unique[0];
+      setPref("llmModel", unique[0]);
+    } else {
+      selectEl.value = MANUAL_MODEL_VALUE;
+    }
+    updateManualModelVisibility();
+  }
+
+  function updateManualModelVisibility() {
+    const selectEl = document.getElementById("zbr-llmModelSelect");
+    const customRow = document.getElementById("zbr-llm-custom-model-row");
+    if (!selectEl || !customRow) return;
+    customRow.classList.toggle("zbr-hidden", selectEl.value !== MANUAL_MODEL_VALUE);
+  }
+
+  function applyPreset(engineValue, preserveExistingModel) {
     const preset = LLM_PRESETS[engineValue];
     const baseEl = document.getElementById("zbr-llmApiBase");
-    const modelEl = document.getElementById("zbr-llmModel");
-    if (!baseEl || !modelEl) return;
+    const modelInput = document.getElementById("zbr-llmModel");
+    if (!baseEl) return;
 
     if (preset) {
       baseEl.value = preset.apiBase;
-      modelEl.value = preset.model;
+      baseEl.readOnly = true;
       setPref("llmApiBase", preset.apiBase);
-      setPref("llmModel", preset.model);
+      const savedModel = preserveExistingModel ? String(getPref("llmModel", "") || "").trim() : "";
+      const chosen = savedModel && preset.models.includes(savedModel) ? savedModel : preset.models[0];
+      populateModelMenu(preset.models, chosen);
+      setPref("llmModel", chosen);
     } else if (engineValue === "custom") {
+      baseEl.readOnly = false;
       const knownBases = Object.values(LLM_PRESETS).map((p) => p.apiBase);
-      if (knownBases.includes(baseEl.value.trim())) {
+      if (!preserveExistingModel && knownBases.includes(baseEl.value.trim())) {
         baseEl.value = "";
-        modelEl.value = "";
         setPref("llmApiBase", "");
+      }
+      const curModel = preserveExistingModel ? String(getPref("llmModel", "") || "").trim() : "";
+      populateModelMenu(curModel ? [curModel] : [], curModel);
+      if (!curModel && modelInput) {
+        modelInput.value = "";
         setPref("llmModel", "");
       }
     }
@@ -74,12 +146,13 @@
     document.getElementById("zbr-local-section")?.classList.toggle("zbr-hidden", mode !== "local");
 
     const engine = document.getElementById("zbr-translator")?.value || "google";
-    const isGoogle = engine === "google";
-    const isCustom = engine === "custom";
-    document.getElementById("zbr-llm-section")?.classList.toggle("zbr-hidden", isGoogle);
-    // For built-in presets, hide URL/Model clutter unless user picks "custom" (still auto-filled & editable in custom)
-    document.getElementById("zbr-llm-url-row")?.classList.toggle("zbr-hidden", !isCustom);
-    document.getElementById("zbr-llm-model-row")?.classList.toggle("zbr-hidden", !isCustom);
+    document.getElementById("zbr-llm-section")?.classList.toggle("zbr-hidden", engine === "google");
+
+    const baseEl = document.getElementById("zbr-llmApiBase");
+    if (baseEl) {
+      baseEl.readOnly = engine !== "custom";
+    }
+    updateManualModelVisibility();
   }
 
   function saveAllFields() {
@@ -96,6 +169,53 @@
       } else {
         setPref(f.key, String(el.value || "").trim());
       }
+    }
+    const selectEl = document.getElementById("zbr-llmModelSelect");
+    const manualEl = document.getElementById("zbr-llmModel");
+    if (selectEl) {
+      const val = selectEl.value === MANUAL_MODEL_VALUE ? String(manualEl?.value || "").trim() : String(selectEl.value || "").trim();
+      setPref("llmModel", val);
+    }
+  }
+
+  async function fetchModels(statusEl) {
+    saveAllFields();
+    const apiBase = String(getPref("llmApiBase", "") || "").replace(/\/+$/, "");
+    const apiKey = String(getPref("llmApiKey", "") || "").trim();
+    if (!apiBase) {
+      statusEl.textContent = "请先填写 API 地址";
+      return;
+    }
+    statusEl.textContent = "正在获取模型列表...";
+    try {
+      const headers = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const resp = await Zotero.HTTP.request("GET", `${apiBase}/models`, {
+        headers,
+        timeout: 15000,
+        successCodes: false,
+      });
+      if (resp.status < 200 || resp.status >= 300) {
+        statusEl.textContent = `✗ 获取模型失败 (HTTP ${resp.status})`;
+        return;
+      }
+      const data = JSON.parse(resp.responseText || "{}");
+      const rawList = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+      const ids = rawList
+        .map((m) => (typeof m === "string" ? m : m?.id || m?.name || ""))
+        .filter(Boolean)
+        .sort();
+      if (!ids.length) {
+        statusEl.textContent = "✗ 未返回可用模型";
+        return;
+      }
+      const curModel = String(getPref("llmModel", "") || "").trim();
+      const target = ids.includes(curModel) ? curModel : ids[0];
+      populateModelMenu(ids, target);
+      setPref("llmModel", target);
+      statusEl.textContent = `✓ 已获取 ${ids.length} 个模型`;
+    } catch (e) {
+      statusEl.textContent = `✗ 获取失败：${e.message || e}`;
     }
   }
 
@@ -121,7 +241,7 @@
         if (/unauthorized|invalid token|token.*expired/i.test(body)) {
           statusEl.textContent = "✗ Token 无效或已过期";
         } else {
-          statusEl.textContent = "✓ MinerU 云端连接正常";
+          statusEl.textContent = "✓ 连接正常";
         }
       } else {
         statusEl.textContent = `✗ 服务异常 (HTTP ${resp.status})`;
@@ -151,24 +271,23 @@
   async function testTranslation(statusEl) {
     saveAllFields();
     const engine = String(getPref("translator", "google") || "google").toLowerCase();
-    const targetLang = String(getPref("targetLang", "zh-CN") || "zh-CN").trim();
     statusEl.textContent = "测试中...";
 
     try {
       if (engine === "google") {
-        const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=${encodeURIComponent(targetLang)}&q=${encodeURIComponent("Attention is all you need.")}`;
+        const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=zh-CN&tl=en&q=${encodeURIComponent("你好")}`;
         const resp = await Zotero.HTTP.request("GET", url, { timeout: 10000 });
         const data = JSON.parse(resp.responseText || "[]");
         const out = Array.isArray(data)
           ? (typeof data[0] === "string" ? data.join("") : data.map((x) => x?.[0] || "").join(""))
           : "";
-        statusEl.textContent = out ? `✓ 翻译正常（${out.trim().slice(0, 24)}）` : "✗ Google 无返回";
+        statusEl.textContent = out ? `✓ 测试通过（你好 → ${out.trim().slice(0, 24)}）` : "✗ Google 无返回";
       } else {
         const apiBase = String(getPref("llmApiBase", "") || "").replace(/\/+$/, "");
         const apiKey = String(getPref("llmApiKey", "") || "").trim();
         const model = String(getPref("llmModel", "") || "").trim();
         if (!apiBase || !model) {
-          statusEl.textContent = "请先填写 API 地址与模型名";
+          statusEl.textContent = "请先填写 API 地址并选择模型";
           return;
         }
         const headers = { "Content-Type": "application/json" };
@@ -180,8 +299,8 @@
             temperature: 0.1,
             max_tokens: 32,
             messages: [
-              { role: "system", content: "Translate into Simplified Chinese. Output only the translation." },
-              { role: "user", content: "Hello world." },
+              { role: "system", content: "Translate the user's text into English. Output only the translation." },
+              { role: "user", content: "你好" },
             ],
           }),
           timeout: 20000,
@@ -190,7 +309,7 @@
         if (resp.status >= 200 && resp.status < 300) {
           const data = JSON.parse(resp.responseText || "{}");
           const out = data?.choices?.[0]?.message?.content?.trim() || "";
-          statusEl.textContent = out ? `✓ 连接正常（${out.slice(0, 24)}）` : "✓ 连接正常";
+          statusEl.textContent = out ? `✓ 测试通过（你好 → ${out.slice(0, 24)}）` : "✓ 连接正常";
         } else {
           statusEl.textContent = `✗ 请求失败 (HTTP ${resp.status})`;
         }
@@ -225,7 +344,7 @@
         el.addEventListener("command", () => {
           const chosen = String(el.value || f.def);
           setPref(f.key, chosen);
-          if (f.key === "translator") applyPreset(chosen);
+          if (f.key === "translator") applyPreset(chosen, false);
           if (f.key === "mode" || f.key === "translator") updateVisibility();
         });
       } else {
@@ -234,9 +353,26 @@
       }
     }
 
+    // Initialize model dropdown for current translator
+    const curEngine = String(getPref("translator", "google") || "google");
+    if (curEngine !== "google") {
+      applyPreset(curEngine, true);
+    }
+
+    const modelSelect = document.getElementById("zbr-llmModelSelect");
+    const manualModelInput = document.getElementById("zbr-llmModel");
+    if (modelSelect) {
+      modelSelect.addEventListener("command", () => {
+        if (modelSelect.value !== MANUAL_MODEL_VALUE) {
+          if (manualModelInput) manualModelInput.value = modelSelect.value;
+          setPref("llmModel", modelSelect.value);
+        }
+        updateManualModelVisibility();
+      });
+    }
+
     updateVisibility();
 
-    // Collapsible advanced section
     const advToggle = document.getElementById("zbr-adv-toggle");
     const advSection = document.getElementById("zbr-adv-section");
     if (advToggle && advSection) {
@@ -246,7 +382,6 @@
       });
     }
 
-    // Open MinerU token page directly
     const getTokenBtn = document.getElementById("zbr-getTokenBtn");
     if (getTokenBtn) {
       getTokenBtn.addEventListener("command", () => {
@@ -254,7 +389,12 @@
       });
     }
 
-    // Test buttons
+    const transStatus = document.getElementById("zbr-transStatus");
+    const fetchModelsBtn = document.getElementById("zbr-fetchModelsBtn");
+    if (fetchModelsBtn && transStatus) {
+      fetchModelsBtn.addEventListener("command", () => fetchModels(transStatus));
+    }
+
     const testCloudBtn = document.getElementById("zbr-testCloudBtn");
     const cloudStatus = document.getElementById("zbr-cloudStatus");
     if (testCloudBtn && cloudStatus) {
@@ -268,12 +408,10 @@
     }
 
     const testTransBtn = document.getElementById("zbr-testTransBtn");
-    const transStatus = document.getElementById("zbr-transStatus");
     if (testTransBtn && transStatus) {
       testTransBtn.addEventListener("command", () => testTranslation(transStatus));
     }
 
-    // Save button
     const saveBtn = document.getElementById("zbr-saveBtn");
     const saveStatus = document.getElementById("zbr-saveStatus");
     if (saveBtn) {

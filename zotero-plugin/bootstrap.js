@@ -233,7 +233,7 @@ async function isServerHealthy(serverUrl) {
 async function ensureLocalServerRunning(serverUrl) {
   if (await isServerHealthy(serverUrl)) return true;
 
-  const autoLaunch = Boolean(getPref("autoLaunch", false));
+  const autoLaunch = Boolean(getPref("autoLaunch", true));
   const pythonPath = String(getPref("pythonPath", "") || "").trim();
   const serverScriptPath = String(getPref("serverScriptPath", "") || "").trim();
   if (!autoLaunch || !pythonPath || !serverScriptPath) return false;
