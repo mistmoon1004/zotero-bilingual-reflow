@@ -18,7 +18,7 @@
     }
     .zbr-row {
       display: grid;
-      grid-template-columns: 165px 1fr;
+      grid-template-columns: 120px 1fr;
       align-items: center;
       gap: 8px 12px;
       margin-bottom: 8px;
@@ -36,10 +36,7 @@
       font-size: 12.5px;
       font-family: inherit;
     }
-    .zbr-row menulist {
-      width: 100%;
-      margin: 0;
-    }
+    .zbr-row menulist { width: 100%; margin: 0; }
     .zbr-check {
       display: flex;
       align-items: center;
@@ -50,165 +47,175 @@
     .zbr-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
-      margin-top: 8px;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
     }
-    .zbr-savebar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-top: 4px;
-      padding: 8px 2px;
+    .zbr-status { font-size: 12px; opacity: 0.9; }
+    .zbr-adv-toggle {
+      margin: 4px 0 8px 0;
+      cursor: pointer;
+      font-size: 12.5px;
+      opacity: 0.8;
+      user-select: none;
     }
-    .zbr-status { font-size: 12px; opacity: 0.88; }
-    .zbr-hint { font-size: 11.5px; opacity: 0.72; margin: 2px 0 8px 0; }
     .zbr-hidden { display: none !important; }
   </html:style>
 
-  <!-- 1. Parsing Mode -->
+  <!-- 1. PDF Parsing -->
   <html:div class="zbr-card">
-    <html:div class="zbr-title">PDF 解析模式 (Parsing Mode)</html:div>
+    <html:div class="zbr-title">1. PDF 解析</html:div>
     <html:div class="zbr-row">
-      <html:label>运行模式</html:label>
+      <html:label>解析方式</html:label>
       <menulist id="zbr-mode">
         <menupopup>
-          <menuitem value="cloud" label="Cloud API — 零本地部署（MinerU 官方在线 API）" />
-          <menuitem value="local" label="Local Server — 本地 Python 后端（自部署/离线）" />
+          <menuitem value="cloud" label="云端解析（免部署，推荐）" />
+          <menuitem value="local" label="本地后端（自部署）" />
         </menupopup>
       </menulist>
     </html:div>
 
-    <!-- Cloud Mode Fields -->
+    <!-- Cloud Mode -->
     <html:div id="zbr-cloud-section">
-      <html:div class="zbr-hint">
-        无需安装 Python 或本地服务。前往 https://mineru.net/apiManage/token 免费申请 API Token 填入即可使用。
-      </html:div>
       <html:div class="zbr-row">
-        <html:label for="zbr-mineruApiToken">MinerU API Token</html:label>
+        <html:label for="zbr-mineruApiToken">MinerU Token</html:label>
         <html:input id="zbr-mineruApiToken" type="password" placeholder="粘贴 MinerU API Token" />
       </html:div>
-      <html:div class="zbr-row">
-        <html:label for="zbr-mineruApiBase">MinerU API Base</html:label>
-        <html:input id="zbr-mineruApiBase" type="text" placeholder="https://mineru.net" />
+      <html:div class="zbr-actions">
+        <button id="zbr-getTokenBtn" label="免费获取 Token" />
+        <button id="zbr-testCloudBtn" label="测试连接" />
+        <html:span id="zbr-cloudStatus" class="zbr-status"></html:span>
       </html:div>
-      <html:div class="zbr-row">
-        <html:label>解析模型</html:label>
-        <menulist id="zbr-mineruModelVersion">
-          <menupopup>
-            <menuitem value="vlm" label="vlm（多模态高精度模型，推荐）" />
-            <menuitem value="pipeline" label="pipeline（传统管线模型）" />
-          </menupopup>
-        </menulist>
-      </html:div>
-      <html:label class="zbr-check">
-        <html:input id="zbr-mineruIsOcr" type="checkbox" />
-        <html:span>强制 OCR（仅扫描版 PDF 需要勾选）</html:span>
-      </html:label>
     </html:div>
 
-    <!-- Local Mode Fields -->
+    <!-- Local Mode -->
     <html:div id="zbr-local-section" class="zbr-hidden">
-      <html:div class="zbr-hint">
-        适合云端额度用完、或希望论文完全离线在本地解析的场景。请先运行仓库内 scripts/start_server 启动后端。
-      </html:div>
       <html:div class="zbr-row">
-        <html:label for="zbr-serverUrl">本地后端地址</html:label>
+        <html:label for="zbr-serverUrl">本地服务地址</html:label>
         <html:input id="zbr-serverUrl" type="text" placeholder="http://127.0.0.1:8895" />
       </html:div>
-      <html:label class="zbr-check">
-        <html:input id="zbr-autoLaunch" type="checkbox" />
-        <html:span>服务未启动时自动静默拉起</html:span>
-      </html:label>
-      <html:div class="zbr-row">
-        <html:label for="zbr-pythonPath">Python 路径（可选）</html:label>
-        <html:input id="zbr-pythonPath" type="text" placeholder="例如 C:\path\to\pythonw.exe 或 /usr/bin/python3" />
-      </html:div>
-      <html:div class="zbr-row">
-        <html:label for="zbr-serverScriptPath">server.py 路径（可选）</html:label>
-        <html:input id="zbr-serverScriptPath" type="text" placeholder="例如 C:\path\to\server\server.py" />
-      </html:div>
-      <html:div class="zbr-row">
-        <html:label for="zbr-mineruPath">MinerU CLI 路径（可选）</html:label>
-        <html:input id="zbr-mineruPath" type="text" placeholder="留空则自动从 PATH / venv 检测" />
-      </html:div>
-      <html:div class="zbr-row">
-        <html:label>本地解析档位</html:label>
-        <menulist id="zbr-mineruTier">
-          <menupopup>
-            <menuitem value="flash" label="flash（快速）" />
-            <menuitem value="standard" label="standard（高精度）" />
-          </menupopup>
-        </menulist>
-      </html:div>
       <html:div class="zbr-actions">
-        <button id="zbr-testBtn" label="测试本地连接" />
-        <html:span id="zbr-status" class="zbr-status"></html:span>
+        <button id="zbr-testLocalBtn" label="测试连接" />
+        <html:span id="zbr-localStatus" class="zbr-status"></html:span>
       </html:div>
     </html:div>
   </html:div>
 
   <!-- 2. Translation -->
   <html:div class="zbr-card">
-    <html:div class="zbr-title">翻译引擎 (Translation)</html:div>
+    <html:div class="zbr-title">2. 翻译服务</html:div>
     <html:div class="zbr-row">
-      <html:label>翻译服务</html:label>
+      <html:label>服务商</html:label>
       <menulist id="zbr-translator">
         <menupopup>
-          <menuitem value="google" label="Google（免 Key 免费使用 + MyMemory 兜底）" />
-          <menuitem value="deepseek" label="DeepSeek（自动填入官方 API）" />
-          <menuitem value="openai" label="OpenAI（自动填入官方 API）" />
-          <menuitem value="siliconflow" label="硅基流动 SiliconFlow（自动填入 API）" />
-          <menuitem value="zhipu" label="智谱 GLM（自动填入 API）" />
-          <menuitem value="ollama" label="Ollama 本地模型（自动填入 127.0.0.1:11434）" />
-          <menuitem value="custom" label="自定义 OpenAI 兼容接口（手动填写 URL 与模型）" />
+          <menuitem value="google" label="Google（免 Key）" />
+          <menuitem value="deepseek" label="DeepSeek" />
+          <menuitem value="openai" label="OpenAI" />
+          <menuitem value="siliconflow" label="硅基流动 SiliconFlow" />
+          <menuitem value="zhipu" label="智谱 GLM" />
+          <menuitem value="ollama" label="Ollama（本地）" />
+          <menuitem value="custom" label="自定义 OpenAI 兼容接口" />
         </menupopup>
       </menulist>
     </html:div>
+
     <html:div id="zbr-llm-section" class="zbr-hidden">
       <html:div class="zbr-row">
-        <html:label for="zbr-llmApiBase">API Base URL</html:label>
+        <html:label for="zbr-llmApiKey">API Key</html:label>
+        <html:input id="zbr-llmApiKey" type="password" placeholder="sk-..." />
+      </html:div>
+      <html:div id="zbr-llm-url-row" class="zbr-row">
+        <html:label for="zbr-llmApiBase">API 地址</html:label>
         <html:input id="zbr-llmApiBase" type="text" placeholder="https://api.deepseek.com/v1" />
       </html:div>
-      <html:div class="zbr-row">
-        <html:label for="zbr-llmApiKey">API Key</html:label>
-        <html:input id="zbr-llmApiKey" type="password" placeholder="sk-...（Ollama 本地可留空）" />
-      </html:div>
-      <html:div class="zbr-row">
-        <html:label for="zbr-llmModel">模型名 (Model)</html:label>
+      <html:div id="zbr-llm-model-row" class="zbr-row">
+        <html:label for="zbr-llmModel">模型名</html:label>
         <html:input id="zbr-llmModel" type="text" placeholder="deepseek-chat" />
       </html:div>
-      <html:div class="zbr-row">
-        <html:label for="zbr-customPrompt">自定义 Prompt（可选）</html:label>
-        <html:textarea id="zbr-customPrompt" rows="2" placeholder="留空使用内置学术翻译提示词（保留 XMATH 公式占位符）"></html:textarea>
-      </html:div>
     </html:div>
-    <html:div class="zbr-row">
-      <html:label for="zbr-targetLang">目标语言</html:label>
-      <html:input id="zbr-targetLang" type="text" placeholder="zh-CN" />
+
+    <html:div class="zbr-actions">
+      <button id="zbr-testTransBtn" label="测试翻译" />
+      <html:span id="zbr-transStatus" class="zbr-status"></html:span>
     </html:div>
   </html:div>
 
-  <!-- 3. Output & Typography -->
+  <!-- 3. Output -->
   <html:div class="zbr-card">
-    <html:div class="zbr-title">输出与排版 (Output &amp; Typography)</html:div>
+    <html:div class="zbr-title">3. 输出格式</html:div>
     <html:div class="zbr-row">
-      <html:label>输出格式</html:label>
+      <html:label>导出格式</html:label>
       <menulist id="zbr-outputFormat">
         <menupopup>
-          <menuitem value="pdf" label="PDF（自动挂回子附件，方便同步到平板）" />
-          <menuitem value="html" label="HTML（免浏览器导出，支持护眼/暗色切换）" />
-          <menuitem value="both" label="PDF + HTML（同时挂载两种格式）" />
+          <menuitem value="pdf" label="PDF" />
+          <menuitem value="html" label="HTML" />
+          <menuitem value="both" label="PDF + HTML" />
         </menupopup>
       </menulist>
+    </html:div>
+  </html:div>
+
+  <!-- Collapsible Advanced Settings -->
+  <html:div id="zbr-adv-toggle" class="zbr-adv-toggle">▶ 高级设置（通常无需修改）</html:div>
+  <html:div id="zbr-adv-section" class="zbr-card zbr-hidden">
+    <html:div class="zbr-row">
+      <html:label for="zbr-targetLang">目标语言</html:label>
+      <html:input id="zbr-targetLang" type="text" placeholder="zh-CN" />
     </html:div>
     <html:div class="zbr-row">
       <html:label for="zbr-fontSize">基础字号 (px)</html:label>
       <html:input id="zbr-fontSize" type="number" min="12" max="24" placeholder="17" />
     </html:div>
     <html:div class="zbr-row">
-      <html:label for="zbr-browserPath">浏览器路径（可选）</html:label>
-      <html:input id="zbr-browserPath" type="text" placeholder="留空自动检测 Edge / Chrome / Chromium" />
+      <html:label>云端模型</html:label>
+      <menulist id="zbr-mineruModelVersion">
+        <menupopup>
+          <menuitem value="vlm" label="vlm" />
+          <menuitem value="pipeline" label="pipeline" />
+        </menupopup>
+      </menulist>
     </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-mineruApiBase">MinerU API 地址</html:label>
+      <html:input id="zbr-mineruApiBase" type="text" placeholder="https://mineru.net" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-customPrompt">自定义 Prompt</html:label>
+      <html:textarea id="zbr-customPrompt" rows="2" placeholder="留空使用默认学术翻译提示词"></html:textarea>
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-browserPath">浏览器路径</html:label>
+      <html:input id="zbr-browserPath" type="text" placeholder="留空自动检测 Edge / Chrome" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-pythonPath">Python 路径</html:label>
+      <html:input id="zbr-pythonPath" type="text" placeholder="本地模式自动拉起用（可选）" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-serverScriptPath">server.py 路径</html:label>
+      <html:input id="zbr-serverScriptPath" type="text" placeholder="本地模式自动拉起用（可选）" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-mineruPath">MinerU CLI 路径</html:label>
+      <html:input id="zbr-mineruPath" type="text" placeholder="留空自动检测" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label>本地解析档位</html:label>
+      <menulist id="zbr-mineruTier">
+        <menupopup>
+          <menuitem value="flash" label="flash" />
+          <menuitem value="standard" label="standard" />
+        </menupopup>
+      </menulist>
+    </html:div>
+    <html:label class="zbr-check">
+      <html:input id="zbr-mineruIsOcr" type="checkbox" />
+      <html:span>强制 OCR（扫描版 PDF）</html:span>
+    </html:label>
+    <html:label class="zbr-check">
+      <html:input id="zbr-autoLaunch" type="checkbox" />
+      <html:span>本地服务未启动时自动拉起</html:span>
+    </html:label>
     <html:label class="zbr-check">
       <html:input id="zbr-renameToZh" type="checkbox" />
       <html:span>使用译文标题命名导出附件</html:span>
@@ -216,7 +223,7 @@
   </html:div>
 
   <!-- Save Bar -->
-  <html:div class="zbr-savebar">
+  <html:div class="zbr-actions" style="margin-top: 4px;">
     <button id="zbr-saveBtn" label="保存配置" />
     <html:span id="zbr-saveStatus" class="zbr-status"></html:span>
   </html:div>
