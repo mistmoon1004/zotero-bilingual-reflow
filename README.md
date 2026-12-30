@@ -16,8 +16,12 @@
 
 ## 效果预览
 
-### 1. 原版学术 PDF vs 单栏双语重排 PDF
-告别在 iPad / 手机上反复缩放双栏论文，自动清理冗余页眉页脚，逐段英中对照并自动按中文标题挂载回 Zotero：
+> **完整全文对比 PDF（可直接在线预览或下载）**：
+> - 原版英文 PDF：[Attention Is All You Need (arXiv:1706.03762)](https://arxiv.org/pdf/1706.03762.pdf)
+> - 单栏双语重排全文 PDF：[sample-attention-bilingual-reflow.pdf](docs/sample-attention-bilingual-reflow.pdf)（完整转换样例，保留插图、公式卡片与逐段双语对照）
+
+### 1. 原版学术 PDF vs 单栏双语重排 PDF（含插图与双语图注）
+告别在 iPad / 手机上反复缩放论文，完整保留论文插图（如 Figure 2 架构图）、双语图注与逐段英中对照，并自动按中文标题挂载回 Zotero：
 
 ![Before and After Comparison](docs/demo-comparison.png)
 

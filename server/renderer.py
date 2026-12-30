@@ -619,9 +619,13 @@ def crop_figure_from_pdf(locator: str, pdf_path: Path, prev_text: str, next_text
         if y_bot is None or y_bot < ph * 0.12:
             doc.close()
             return ""
-        # Check if previous text is on this same page above the figure; otherwise figure is at top of page
-        y_top = find_anchor_y(prev_text, want_bottom=True)
-        if y_top is None or y_top >= y_bot - 30:
+        # Check if previous prose text is on this same page above the figure; ignore short diagram labels
+        y_top = None
+        if prev_text and len(prev_text.strip()) >= 45:
+            cand = find_anchor_y(prev_text, want_bottom=True)
+            if cand is not None and cand < y_bot - 60:
+                y_top = cand
+        if y_top is None:
             y_top = ph * 0.05
 
         clip = fitz.Rect(pw * 0.06, max(0, y_top + 2), pw * 0.94, min(ph, y_bot - 4))
