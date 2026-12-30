@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 8895,
+  "mineru_path": "",
+  "mineru_tier": "flash",
+  "browser_path": "",
+  "translator": "google",
+  "llm_api_base": "https://api.deepseek.com/v1",
+  "llm_api_key": "",
+  "llm_model": "deepseek-chat",
+  "target_lang": "zh-CN"
+}

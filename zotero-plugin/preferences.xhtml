@@ -1,0 +1,134 @@
+<vbox xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      xmlns:html="http://www.w3.org/1999/xhtml"
+      id="zbr-prefs-root"
+      style="padding: 8px 4px; gap: 12px;">
+
+  <html:style>
+    .zbr-card {
+      border: 1px solid var(--fill-quinary, #ddd);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .zbr-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0 0 10px 0;
+    }
+    .zbr-row {
+      display: grid;
+      grid-template-columns: 165px 1fr;
+      align-items: center;
+      gap: 8px 12px;
+      margin-bottom: 8px;
+    }
+    .zbr-row label {
+      font-size: 12.5px;
+    }
+    .zbr-row input[type="text"],
+    .zbr-row input[type="password"],
+    .zbr-row select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 5px 8px;
+      border-radius: 5px;
+      border: 1px solid #bbb;
+      font-size: 12.5px;
+    }
+    .zbr-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 6px 0;
+      font-size: 12.5px;
+    }
+    .zbr-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .zbr-status {
+      font-size: 12px;
+      opacity: 0.85;
+    }
+    .zbr-hint {
+      font-size: 11.5px;
+      opacity: 0.72;
+      margin: 2px 0 8px 0;
+    }
+  </html:style>
+
+  <html:div class="zbr-card">
+    <html:div class="zbr-title" id="zbr-sec-server">Backend Server / 后端服务</html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-serverUrl">Server URL / 服务地址</html:label>
+      <html:input id="zbr-serverUrl" type="text" placeholder="http://127.0.0.1:8895" />
+    </html:div>
+    <html:label class="zbr-check">
+      <html:input id="zbr-autoLaunch" type="checkbox" />
+      <html:span>Auto-launch local Python server when offline / 服务未启动时自动静默拉起</html:span>
+    </html:label>
+    <html:div class="zbr-row">
+      <html:label for="zbr-pythonPath">Python Executable (optional)</html:label>
+      <html:input id="zbr-pythonPath" type="text" placeholder="e.g. C:\path\to\pythonw.exe or /usr/bin/python3" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-serverScriptPath">server.py Path (optional)</html:label>
+      <html:input id="zbr-serverScriptPath" type="text" placeholder="e.g. C:\path\to\zotero-bilingual-reflow\server\server.py" />
+    </html:div>
+    <html:div class="zbr-actions">
+      <html:button id="zbr-testBtn" type="button" style="padding: 5px 12px; cursor: pointer;">
+        Test Connection / 测试连接
+      </html:button>
+      <html:span id="zbr-status" class="zbr-status"></html:span>
+    </html:div>
+  </html:div>
+
+  <html:div class="zbr-card">
+    <html:div class="zbr-title">Translation / 翻译引擎</html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-translator">Engine / 翻译引擎</html:label>
+      <html:select id="zbr-translator">
+        <html:option value="google">Google (Free / 免费直连)</html:option>
+        <html:option value="openai">OpenAI-Compatible LLM (DeepSeek / OpenAI / Ollama)</html:option>
+      </html:select>
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-llmApiBase">API Base URL</html:label>
+      <html:input id="zbr-llmApiBase" type="text" placeholder="https://api.deepseek.com/v1" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-llmApiKey">API Key</html:label>
+      <html:input id="zbr-llmApiKey" type="password" placeholder="sk-..." />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-llmModel">Model / 模型名</html:label>
+      <html:input id="zbr-llmModel" type="text" placeholder="deepseek-chat" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-targetLang">Target Language / 目标语言</html:label>
+      <html:input id="zbr-targetLang" type="text" placeholder="zh-CN" />
+    </html:div>
+  </html:div>
+
+  <html:div class="zbr-card">
+    <html:div class="zbr-title">MinerU &amp; Output / 解析与输出</html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-mineruPath">MinerU CLI Path (optional)</html:label>
+      <html:input id="zbr-mineruPath" type="text" placeholder="Leave blank to auto-detect from PATH / venv" />
+    </html:div>
+    <html:div class="zbr-row">
+      <html:label for="zbr-mineruTier">MinerU Tier / 解析档位</html:label>
+      <html:select id="zbr-mineruTier">
+        <html:option value="flash">flash (Fast / 快速)</html:option>
+        <html:option value="standard">standard (High precision / 高精度)</html:option>
+      </html:select>
+    </html:div>
+    <html:label class="zbr-check">
+      <html:input id="zbr-renameToZh" type="checkbox" />
+      <html:span>Rename exported PDF attachment to translated title / 自动用中文标题命名附件</html:span>
+    </html:label>
+  </html:div>
+
+</vbox>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "Zotero Bilingual Reflow",
+  "version": "1.0.0",
+  "description": "One-click MinerU-powered single-column bilingual reflow PDF export and auto-attachment for Zotero.",
+  "homepage_url": "https://github.com/mistmoon1004/zotero-bilingual-reflow",
+  "author": "mistmoon1004",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "applications": {
+    "zotero": {
+      "id": "zotero-bilingual-reflow@github.com",
+      "update_url": "https://raw.githubusercontent.com/mistmoon1004/zotero-bilingual-reflow/main/updates.json",
+      "strict_min_version": "7.0",
+      "strict_max_version": "11.*"
+    }
+  }
+}

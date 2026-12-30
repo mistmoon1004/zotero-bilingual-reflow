@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Runtime & user data
+server/config.json
+server/translation_cache.json
+server/work/
+*.log
+
+# Build outputs
+dist/
+*.xpi
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
