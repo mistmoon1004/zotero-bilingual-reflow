@@ -378,16 +378,17 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
             i += 1
             continue
 
-        # HTML table
+        # HTML table (handle both single-line <table>...</table> and multi-line tables)
         if stripped.lower().startswith("<table"):
             t_lines = [line]
             i += 1
-            while i < n:
-                t_lines.append(lines[i])
-                if "</table>" in lines[i].lower():
+            if "</table>" not in stripped.lower():
+                while i < n:
+                    t_lines.append(lines[i])
+                    if "</table>" in lines[i].lower():
+                        i += 1
+                        break
                     i += 1
-                    break
-                i += 1
             blocks.append({"kind": "html_raw", "text": "\n".join(t_lines)})
             continue
 

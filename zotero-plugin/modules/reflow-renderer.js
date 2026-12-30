@@ -126,17 +126,19 @@ var ZBRRenderer = (function () {
         continue;
       }
 
-      // HTML table
+      // HTML table (handle both single-line <table>...</table> and multi-line tables)
       if (stripped.toLowerCase().startsWith("<table")) {
         const tLines = [line];
         i++;
-        while (i < n) {
-          tLines.push(lines[i]);
-          if (lines[i].toLowerCase().includes("</table>")) {
+        if (!stripped.toLowerCase().includes("</table>")) {
+          while (i < n) {
+            tLines.push(lines[i]);
+            if (lines[i].toLowerCase().includes("</table>")) {
+              i++;
+              break;
+            }
             i++;
-            break;
           }
-          i++;
         }
         blocks.push({ kind: "html_raw", text: tLines.join("\n") });
         continue;
