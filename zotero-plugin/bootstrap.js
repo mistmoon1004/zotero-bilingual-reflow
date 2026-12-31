@@ -39,37 +39,58 @@ function loadModules(rootURI) {
   }
 }
 
-function getSelectedPDFInfo() {
-  const pane = Zotero.getActiveZoteroPane();
-  if (!pane) return null;
-  const items = pane.getSelectedItems();
-  if (!items || !items.length) return null;
-
-  const item = items[0];
+async function getSelectedPDFInfo() {
   let att = null;
   let parentItem = null;
 
-  if (item.isAttachment() && item.attachmentContentType === "application/pdf") {
-    att = item;
-    if (item.parentItemID) {
-      parentItem = Zotero.Items.get(item.parentItemID);
-    }
-  } else if (item.isRegularItem()) {
-    parentItem = item;
-    const attIDs = item.getAttachments();
-    for (const id of attIDs) {
-      const candidate = Zotero.Items.get(id);
-      if (candidate && candidate.attachmentContentType === "application/pdf") {
-        att = candidate;
-        break;
+  const pane = Zotero.getActiveZoteroPane();
+  const items = pane ? pane.getSelectedItems() : [];
+  if (items && items.length) {
+    const item = items[0];
+    if (item.isPDFAttachment ? item.isPDFAttachment() : (item.isAttachment() && item.attachmentContentType === "application/pdf")) {
+      att = item;
+      if (item.parentItemID) {
+        parentItem = await Zotero.Items.getAsync(item.parentItemID);
+      }
+    } else if (item.isRegularItem()) {
+      parentItem = item;
+      const attIDs = item.getAttachments();
+      for (const id of attIDs) {
+        const candidate = await Zotero.Items.getAsync(id);
+        if (candidate && (candidate.isPDFAttachment ? candidate.isPDFAttachment() : candidate.attachmentContentType === "application/pdf")) {
+          att = candidate;
+          break;
+        }
       }
     }
   }
 
+  // Fallback: if user is currently viewing a PDF inside Zotero's built-in Reader tab
+  if (!att) {
+    try {
+      const win = Zotero.getMainWindow();
+      const tabID = win && win.Zotero_Tabs ? win.Zotero_Tabs.selectedID : null;
+      const reader = tabID && Zotero.Reader ? Zotero.Reader.getByTabID(tabID) : null;
+      if (reader && reader.itemID) {
+        const candidate = await Zotero.Items.getAsync(reader.itemID);
+        if (candidate && (candidate.isPDFAttachment ? candidate.isPDFAttachment() : candidate.attachmentContentType === "application/pdf")) {
+          att = candidate;
+          if (candidate.parentItemID) {
+            parentItem = await Zotero.Items.getAsync(candidate.parentItemID);
+          }
+        }
+      }
+    } catch (e) {
+      log(`Reader tab fallback warn: ${e}`);
+    }
+  }
+
   if (!att) return null;
-  const path = att.getFilePath();
-  if (!path) return null;
-  return { att, parentItem: parentItem || att, path };
+  const path = att.getFilePathAsync ? await att.getFilePathAsync() : att.getFilePath();
+  if (!path) {
+    return { att, parentItem: parentItem || att, path: null, missingFile: true };
+  }
+  return { att, parentItem: parentItem || att, path, missingFile: false };
 }
 
 function collectCollections(info) {
@@ -90,11 +111,13 @@ function collectCollections(info) {
 async function attachOutputFile(info, filePath, displayTitle) {
   const targetParentID = info.parentItem.isRegularItem() ? info.parentItem.id : undefined;
   const collections = collectCollections(info);
+  const contentType = filePath.toLowerCase().endsWith(".html") ? "text/html" : "application/pdf";
   const newAtt = await Zotero.Attachments.importFromFile({
     file: filePath,
     parentItemID: targetParentID,
     libraryID: info.att.libraryID,
     title: displayTitle,
+    contentType,
     ...(targetParentID ? {} : { collections }),
   });
   if (!targetParentID && newAtt && collections.length > 0) {
@@ -182,7 +205,7 @@ async function runCloudPipeline(info, progress) {
     onProgress
   );
 
-  // 2. Parse Markdown blocks & translate in pure JS
+  // 2. Parse Markdown blocks & batch/concurrent translate in pure JS
   const blocks = ZBRRenderer.parseMarkdownBlocks(mdText);
   let titleEn = info.att.getDisplayTitle().replace(/\.pdf$/i, "");
   for (const b of blocks) {
@@ -206,12 +229,10 @@ async function runCloudPipeline(info, progress) {
   });
   await translator.loadCache();
 
-  for (let i = 0; i < translatable.length; i++) {
-    const b = translatable[i];
-    const pct = 60 + Math.round(((i + 1) / Math.max(1, translatable.length)) * 22);
-    onProgress(pct, t(`正在翻译段落 (${i + 1}/${translatable.length})...`, `Translating (${i + 1}/${translatable.length})...`));
-    b.zh = b.kind === "heading" ? await translator.translateHeading(b.text) : await translator.translateWithMath(b.text);
-  }
+  await translator.translateBlocks(translatable, (done, total) => {
+    const pct = 58 + Math.round((done / Math.max(1, total)) * 25);
+    onProgress(pct, t(`正在批量翻译段落 (${done}/${total})...`, `Translating (${done}/${total})...`));
+  });
   await translator.saveCache();
 
   // 3. Render single-column bilingual HTML
@@ -239,13 +260,14 @@ async function runCloudPipeline(info, progress) {
       ? titleZh
       : `${info.att.getDisplayTitle().replace(/\.pdf$/i, "")} (Bilingual Reflow)`;
 
+  let lastCreatedAtt = null;
   try {
     if (outputFormat === "html") {
       const htmlContent = ZBRRenderer.renderHtml(titleEn, blocks, images, { fontSize });
       const htmlPath = PathUtils.join(tmpDir.path, "reflow.html");
       await IOUtils.writeUTF8(htmlPath, htmlContent);
       onProgress(92, t("正在挂载双语 HTML 附件...", "Attaching bilingual HTML..."));
-      await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
+      lastCreatedAtt = await attachOutputFile(info, htmlPath, `${baseTitle} (HTML)`);
     } else {
       // Stage bundled offline KaTeX next to reflow.html so headless PDF export never depends on external CDN
       const hasLocalKatex = await stageLocalKatex(tmpDir.path);
@@ -260,7 +282,7 @@ async function runCloudPipeline(info, progress) {
       const pdfPath = PathUtils.join(tmpDir.path, "reflow.pdf");
       await ZBRPdfExporter.htmlToPdf(htmlPath, pdfPath, browserPath);
       onProgress(94, t("正在挂载双语 PDF 为 Zotero 子附件...", "Attaching bilingual PDF..."));
-      await attachOutputFile(info, pdfPath, baseTitle);
+      lastCreatedAtt = await attachOutputFile(info, pdfPath, baseTitle);
       if (outputFormat === "both") {
         const standaloneHtml = ZBRRenderer.renderHtml(titleEn, blocks, images, { fontSize });
         const standalonePath = PathUtils.join(tmpDir.path, "reflow_standalone.html");
@@ -273,6 +295,7 @@ async function runCloudPipeline(info, progress) {
       tmpDir.remove(true);
     } catch (e) {}
   }
+  return lastCreatedAtt;
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +392,7 @@ async function runLocalServerPipeline(info, progress) {
       ? data.title_zh.trim()
       : `${info.att.getDisplayTitle().replace(/\.pdf$/i, "")} (Bilingual Reflow)`;
 
-  await attachOutputFile(info, data.pdf_path, displayTitle);
+  return await attachOutputFile(info, data.pdf_path, displayTitle);
 }
 
 // ---------------------------------------------------------------------------
@@ -377,7 +400,7 @@ async function runLocalServerPipeline(info, progress) {
 // ---------------------------------------------------------------------------
 
 async function runConvert() {
-  const info = getSelectedPDFInfo();
+  const info = await getSelectedPDFInfo();
   if (!info) {
     Zotero.alert(
       null,
@@ -386,34 +409,77 @@ async function runConvert() {
     );
     return;
   }
+  if (info.missingFile || !info.path) {
+    Zotero.alert(
+      null,
+      t("单栏双语重排", "Bilingual Reflow"),
+      t("该 PDF 文件尚未下载到本地（或链接路径已失效），请先双击打开下载后再转换。", "This PDF file is not available locally. Open it first to download, then try again.")
+    );
+    return;
+  }
 
   const mode = String(getPref("mode", "cloud") || "cloud").toLowerCase();
-  const pw = new Zotero.ProgressWindow();
+
+  // Friendly onboarding: if Cloud mode is selected without a MinerU Token, guide directly to free token page
+  if (mode !== "local" && !String(getPref("mineruApiToken", "") || "").trim()) {
+    const ps = Services.prompt;
+    const flags =
+      ps.BUTTON_POS_0 * ps.BUTTON_TITLE_IS_STRING +
+      ps.BUTTON_POS_1 * ps.BUTTON_TITLE_CANCEL;
+    const choice = ps.confirmEx(
+      null,
+      t("请先填写 MinerU Token", "MinerU Token Required"),
+      t(
+        "尚未填写 MinerU 云端 API Token。\n\n请前往 mineru.net 免费申请 Token，粘贴到「编辑 → 设置 → 双语重排」中即可一键转换（或切至本地后端模式）。",
+        "No MinerU API Token configured.\n\nGet a free token at mineru.net and paste it into Settings → Bilingual Reflow (or switch to Local Server mode)."
+      ),
+      flags,
+      t("免费获取 Token", "Get Free Token"),
+      "",
+      "",
+      null,
+      {}
+    );
+    if (choice === 0) {
+      Zotero.launchURL("https://mineru.net/apiManage/token");
+    }
+    return;
+  }
+
+  const pw = new Zotero.ProgressWindow({ closeOnClick: true });
   pw.changeHeadline(t("Zotero 单栏双语重排", "Zotero Bilingual Reflow"));
   const progress = new pw.ItemProgress(
     null,
-    mode === "cloud"
-      ? t(`准备云端解析：${info.att.getDisplayTitle()}...`, `Preparing cloud reflow: ${info.att.getDisplayTitle()}...`)
-      : t(`准备本地解析：${info.att.getDisplayTitle()}...`, `Preparing local reflow: ${info.att.getDisplayTitle()}...`)
+    mode === "local"
+      ? t(`准备本地解析：${info.att.getDisplayTitle()}...`, `Preparing local reflow: ${info.att.getDisplayTitle()}...`)
+      : t(`准备云端解析：${info.att.getDisplayTitle()}...`, `Preparing cloud reflow: ${info.att.getDisplayTitle()}...`)
   );
   progress.setProgress(5);
   pw.show();
 
   try {
+    let createdAtt = null;
     if (mode === "local") {
-      await runLocalServerPipeline(info, progress);
+      createdAtt = await runLocalServerPipeline(info, progress);
     } else {
-      await runCloudPipeline(info, progress);
+      createdAtt = await runCloudPipeline(info, progress);
+    }
+    if (createdAtt && createdAtt.id) {
+      try {
+        await Zotero.getActiveZoteroPane()?.selectItem(createdAtt.id);
+      } catch (e) {}
     }
     progress.setProgress(100);
-    progress.setText(t("完成！已自动挂回原条目附件。", "Done! Attached to Zotero item."));
-    pw.startCloseTimer(4500);
+    progress.setText(t("完成！已自动选中新生成的双语附件。", "Done! Selected the new bilingual attachment."));
+    pw.startCloseTimer(4000, true);
+    setTimeout(() => { try { pw.close(); } catch (e) {} }, 4500);
   } catch (err) {
     log(`Error: ${err}`);
     progress.setError();
     const msg = String(err && err.message ? err.message : err);
-    progress.setText(t(`导出失败：${msg}`, `Export failed: ${msg}`));
-    pw.startCloseTimer(8000);
+    progress.setText(t(`导出失败：${msg}（点击关闭）`, `Export failed: ${msg} (click to close)`));
+    pw.startCloseTimer(5000, true);
+    setTimeout(() => { try { pw.close(); } catch (e) {} }, 5500);
   }
 }
 

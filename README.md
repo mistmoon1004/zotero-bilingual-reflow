@@ -20,9 +20,9 @@
 
 平时在 iPad 或小屏设备上用 Zotero 看英文论文，双栏排版字太小、来回缩放不太方便。这个插件把 **MinerU 解析 → 单栏逐段双语重排 → 导出 PDF / HTML → 自动挂回 Zotero 子附件** 串成了一步右键操作：
 
-- **默认纯云端模式，零本地部署**：装完 `.xpi` 填一个免费的 MinerU API Token 就能用，不需要装 Python，也不用开黑框。
-- **保留插图、表格与公式**：支持独立公式卡片与行内公式占位保护，跨页断句自动拼接。
-- **高度可自定义**：支持切换云端/本地解析模式、默认免费 Bing 微软翻译（国内直连免代理）或任意 OpenAI 兼容翻译接口、自定义翻译 Prompt、字号与输出格式（PDF / HTML / 同时输出）。
+- **默认纯云端，零本地部署**：装完 `.xpi` 填一个免费的 MinerU API Token 就能用，无需安装 Python 或开黑框，完整保留插图、表格与 LaTeX 公式。
+- **批量高速翻译 + 离线 KaTeX**：Bing 微软翻译支持国内直连批量数组提交（免 Key 免代理，提速 5–10 倍），LLM 支持 4 路并发；内置离线 KaTeX 字体，不依赖外网 CDN。
+- **本地一键自部署兜底**：如果云端额度不够或需要离线解析，双击 `scripts/start_server.bat`（内置 `uv` 自动装 Python 与 MinerU）即可切到本地模式。
 
 <details>
 <summary>点击查看更多排版细节（插图与公式卡片）</summary>
@@ -54,25 +54,23 @@
 
 ### 第 2 步：填写免费的 MinerU API Token
 
-1. 打开 [MinerU API 管理页面](https://mineru.net/apiManage/token) 免费注册并创建一个 API Token。
-2. 在 Zotero 打开 **设置 → 双语重排 (Bilingual Reflow)**，保持模式为默认的 **`Cloud API`**，把 Token 粘贴到 `MinerU API Token` 中。
+1. 在 Zotero 打开 **编辑 → 设置 → 双语重排 (Bilingual Reflow)**，点击 **「免费获取 Token」** 前往 [mineru.net](https://mineru.net/apiManage/token) 免费创建一个 API Token。
+2. 粘贴到 `MinerU Token` 中，点 **「测试连接」** 确认连通后保存即可。
 
 ### 第 3 步：右键转换
 
-回到文献列表，右键任意带 PDF 的文献（或直接右键 PDF 附件），点击 **「生成单栏双语重排 PDF」**，等待进度条完成即可在原条目下看到新生成的双语附件。
+回到文献列表（或在已打开的 PDF 阅读器标签页中），右键任意带 PDF 的文献 → 点击 **「生成单栏双语重排 PDF」**，等待进度条走完即可在原条目下看到新生成的双语附件。
 
 ---
 
 ## 进阶：切换本地后端部署
 
-如果云端免费额度不够用，或者有未发表论文希望**完全离线在本地解析**，可以切换到本地 Python 后端模式（需本机有 Python 3.10+ 与 MinerU CLI）：
+如果云端免费额度不够用，或者有未发表论文希望**完全离线在本地解析**，可以切换到本地后端模式。启动脚本内置 `uv` 自动引导，**无需提前安装 Python**，首次运行会自动拉取独立 Python 3.12 并通过国内镜像装好依赖：
 
-1. 下载本仓库后，运行对应系统的启动脚本：
-
-| 系统 | 首次安装依赖 | 启动后端（默认 `127.0.0.1:8895`） |
-| :--- | :--- | :--- |
-| **Windows** | 双击 `scripts\install.bat` | 双击 `scripts\start_server.bat` |
-| **macOS / Linux** | `./scripts/install.sh` | `./scripts/start_server.sh` |
+| 系统 | 一键启动（默认 `127.0.0.1:8895`） |
+| :--- | :--- |
+| **Windows** | 双击 `scripts\start_server.bat` |
+| **macOS / Linux** | `./scripts/start_server.sh` |
 
 2. 在 Zotero **设置 → 双语重排** 中将 `Mode` 切换为 **`Local Server`**，点 `Test Local Server` 确认连通即可（也可勾选自动静默拉起，免去每次手动开终端）。
 

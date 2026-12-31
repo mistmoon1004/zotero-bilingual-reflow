@@ -1,4 +1,4 @@
-/* Zotero Bilingual Reflow - Pluggable Pure-JS Translator (Bing Direct + OpenAI-Compatible LLM) */
+/* Zotero Bilingual Reflow - Fast Batch/Concurrent Translator (Bing Batch + OpenAI-Compatible LLM) */
 
 var ZBRTranslator = (function () {
   const EDGE_UA =
@@ -78,6 +78,7 @@ var ZBRTranslator = (function () {
       this.model = (opts.llmModel || "deepseek-chat").trim();
       this.targetLang = (opts.targetLang || "zh-CN").trim();
       this.customPrompt = (opts.customPrompt || "").trim();
+      this.concurrency = Math.max(1, Math.min(8, Number(opts.concurrency || 4) || 4));
       this.cache = {};
       this.cachePath = null;
     }
@@ -103,31 +104,42 @@ var ZBRTranslator = (function () {
       } catch (e) {}
     }
 
-    async translateHeading(text) {
-      const trimmed = text.trim();
+    _matchAcademicHeading(text) {
+      const trimmed = (text || "").trim();
       const withoutNum = trimmed.replace(/^\d+(?:\.\d+)*\.?\s+/, "").trim();
       const lower = withoutNum.toLowerCase();
       if (this.targetLang.toLowerCase().startsWith("zh") && ACADEMIC_HEADING_ZH[lower]) {
         const prefix = trimmed.slice(0, trimmed.length - withoutNum.length);
         return `${prefix}${ACADEMIC_HEADING_ZH[lower]}`;
       }
-      return this.translateWithMath(trimmed);
+      return null;
+    }
+
+    _cacheKey(protectedText) {
+      const isLlm = this.provider && this.provider !== "bing";
+      return simpleHash(`${this.provider}|${isLlm ? this.model : ""}|${this.targetLang}|${protectedText}`);
+    }
+
+    async translateHeading(text) {
+      const hit = this._matchAcademicHeading(text);
+      if (hit) return hit;
+      return this.translateWithMath(text);
     }
 
     async translateWithMath(text) {
       const trimmed = (text || "").trim();
       if (!trimmed) return "";
       const { protectedText, store } = protectInlineMath(trimmed);
-      const isLlm = this.provider && this.provider !== "bing";
-      const key = simpleHash(`${this.provider}|${isLlm ? this.model : ""}|${this.targetLang}|${protectedText}`);
+      const key = this._cacheKey(protectedText);
 
       let zhProt = this.cache[key] || "";
       if (!zhProt) {
+        const isLlm = this.provider && this.provider !== "bing";
         if (isLlm) {
           zhProt = await this._translateOpenAI(protectedText);
         }
         if (!zhProt) {
-          zhProt = await this._translateBing(protectedText);
+          zhProt = await this._translateBingSingle(protectedText);
         }
         zhProt = cleanTranslatedText(zhProt);
         if (zhProt) {
@@ -135,6 +147,127 @@ var ZBRTranslator = (function () {
         }
       }
       return zhProt ? restoreInlineMath(zhProt, store) : "";
+    }
+
+    /**
+     * Fast batch/concurrent translation for an array of blocks ({ kind, text }).
+     * - Bing: sends up to 12 segments (~3800 chars) per HTTP POST request (5-10x faster)
+     * - LLM: runs up to `this.concurrency` parallel requests with retry
+     */
+    async translateBlocks(blocks, onProgress) {
+      const total = blocks.length;
+      if (!total) return;
+      let done = 0;
+      const pending = [];
+
+      for (const blk of blocks) {
+        if (blk.kind === "heading") {
+          const hit = this._matchAcademicHeading(blk.text);
+          if (hit) {
+            blk.zh = hit;
+            done++;
+            continue;
+          }
+        }
+        const trimmed = (blk.text || "").trim();
+        if (!trimmed) {
+          blk.zh = "";
+          done++;
+          continue;
+        }
+        const { protectedText, store } = protectInlineMath(trimmed);
+        const key = this._cacheKey(protectedText);
+        if (this.cache[key]) {
+          blk.zh = restoreInlineMath(this.cache[key], store);
+          done++;
+          continue;
+        }
+        pending.push({ blk, protectedText, store, key });
+      }
+
+      onProgress?.(done, total);
+      if (!pending.length) return;
+
+      const isLlm = this.provider && this.provider !== "bing";
+      if (!isLlm) {
+        // Group into Bing batches (max 12 items and 3800 chars per request)
+        const batches = [];
+        let cur = [];
+        let curChars = 0;
+        for (const job of pending) {
+          const len = job.protectedText.length;
+          if (cur.length >= 12 || (cur.length > 0 && curChars + len > 3800)) {
+            batches.push(cur);
+            cur = [];
+            curChars = 0;
+          }
+          cur.push(job);
+          curChars += len;
+        }
+        if (cur.length) batches.push(cur);
+
+        for (const batch of batches) {
+          const results = await this._translateBingArray(batch.map((j) => j.protectedText));
+          if (results && results.length === batch.length) {
+            for (let i = 0; i < batch.length; i++) {
+              const zhProt = cleanTranslatedText(results[i]);
+              if (zhProt) {
+                this.cache[batch[i].key] = zhProt;
+                batch[i].blk.zh = restoreInlineMath(zhProt, batch[i].store);
+              } else {
+                batch[i].blk.zh = "";
+              }
+              done++;
+            }
+          } else {
+            // Safe per-item fallback if a batch fails
+            for (const job of batch) {
+              const zhProt = cleanTranslatedText(await this._translateBingSingle(job.protectedText));
+              if (zhProt) {
+                this.cache[job.key] = zhProt;
+                job.blk.zh = restoreInlineMath(zhProt, job.store);
+              } else {
+                job.blk.zh = "";
+              }
+              done++;
+            }
+          }
+          onProgress?.(done, total);
+        }
+      } else {
+        // Concurrent worker pool for LLM APIs
+        let cursor = 0;
+        const workerCount = Math.min(this.concurrency, pending.length);
+        const workers = [];
+        for (let w = 0; w < workerCount; w++) {
+          workers.push(
+            (async () => {
+              while (cursor < pending.length) {
+                const job = pending[cursor++];
+                let zhProt = await this._translateOpenAI(job.protectedText);
+                if (!zhProt) {
+                  // Retry once on transient error, then fall back to Bing
+                  await new Promise((r) => setTimeout(r, 800));
+                  zhProt = await this._translateOpenAI(job.protectedText);
+                }
+                if (!zhProt) {
+                  zhProt = await this._translateBingSingle(job.protectedText);
+                }
+                zhProt = cleanTranslatedText(zhProt);
+                if (zhProt) {
+                  this.cache[job.key] = zhProt;
+                  job.blk.zh = restoreInlineMath(zhProt, job.store);
+                } else {
+                  job.blk.zh = "";
+                }
+                done++;
+                onProgress?.(done, total);
+              }
+            })()
+          );
+        }
+        await Promise.all(workers);
+      }
     }
 
     async _translateOpenAI(text) {
@@ -162,12 +295,14 @@ var ZBRTranslator = (function () {
         const data = JSON.parse(resp.responseText || "{}");
         return data?.choices?.[0]?.message?.content?.trim() || "";
       } catch (e) {
-        Zotero.debug(`[BilingualReflow] OpenAI translate warn: ${e}`);
+        if (typeof Zotero !== "undefined" && Zotero.debug) {
+          Zotero.debug(`[BilingualReflow] OpenAI translate warn: ${e}`);
+        }
         return "";
       }
     }
 
-    async _translateBing(text) {
+    async _translateBingArray(texts) {
       try {
         const to = encodeURIComponent(toBingLang(this.targetLang));
         const url = `https://edge.microsoft.com/translate/translatetext?from=&to=${to}&isEnterpriseClient=false`;
@@ -176,16 +311,24 @@ var ZBRTranslator = (function () {
             "Content-Type": "application/json",
             "User-Agent": EDGE_UA,
           },
-          body: JSON.stringify([text]),
-          timeout: 15000,
+          body: JSON.stringify(texts),
+          timeout: 25000,
         });
         const data = JSON.parse(resp.responseText || "[]");
-        const out = data?.[0]?.translations?.[0]?.text;
-        return out ? String(out).trim() : "";
+        if (Array.isArray(data) && data.length === texts.length) {
+          return data.map((item) => item?.translations?.[0]?.text || "");
+        }
       } catch (e) {
-        Zotero.debug(`[BilingualReflow] Bing translate warn: ${e}`);
-        return "";
+        if (typeof Zotero !== "undefined" && Zotero.debug) {
+          Zotero.debug(`[BilingualReflow] Bing batch warn: ${e}`);
+        }
       }
+      return null;
+    }
+
+    async _translateBingSingle(text) {
+      const res = await this._translateBingArray([text]);
+      return res && res[0] ? String(res[0]).trim() : "";
     }
   }
 

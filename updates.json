@@ -11,6 +11,16 @@
               "strict_max_version": "11.*"
             }
           }
+        },
+        {
+          "version": "1.1.0",
+          "update_link": "https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/download/v1.1.0/zotero-bilingual-reflow-v1.1.0.xpi",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "7.0",
+              "strict_max_version": "11.*"
+            }
+          }
         }
       ]
     }

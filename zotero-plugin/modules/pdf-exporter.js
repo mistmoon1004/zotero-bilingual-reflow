@@ -49,18 +49,7 @@ var ZBRPdfExporter = (function () {
     return Services.io.newFileURI(f).spec;
   }
 
-  async function htmlToPdf(htmlPath, pdfPath, explicitBrowserPath) {
-    const browserPath = findBrowser(explicitBrowserPath);
-    if (!browserPath) {
-      throw new Error("未找到 Edge / Chrome / Chromium。请在插件设置中指定浏览器路径，或将输出格式切换为 HTML。");
-    }
-
-    const tmpProfile = Services.dirsvc.get("TmpD", Components.interfaces.nsIFile);
-    tmpProfile.append(`zbr_edge_${Date.now()}`);
-    if (!tmpProfile.exists()) {
-      tmpProfile.create(Components.interfaces.nsIFile.DIRECTORY_TYPE, 0o755);
-    }
-
+  async function runBrowserOnce(browserPath, args) {
     const exe = Components.classes["@mozilla.org/file/local;1"]
       .createInstance(Components.interfaces.nsIFile);
     exe.initWithPath(browserPath);
@@ -69,41 +58,99 @@ var ZBRPdfExporter = (function () {
       .createInstance(Components.interfaces.nsIProcess);
     proc.init(exe);
 
-    const args = [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-pdf-header-footer",
-      "--virtual-time-budget=8000",
-      `--user-data-dir=${tmpProfile.path}`,
-      `--print-to-pdf=${pdfPath}`,
-      pathToFileUrl(htmlPath),
-    ];
-
     await new Promise((resolve, reject) => {
+      const observer = {
+        observe(subject, topic) {
+          if (topic === "process-finished") resolve();
+          else reject(new Error(`Browser export failed: ${topic}`));
+        },
+      };
       try {
-        proc.runAsync(args, args.length, {
-          observe(subject, topic) {
-            if (topic === "process-finished") resolve();
-            else reject(new Error(`Browser export failed: ${topic}`));
-          },
-        });
+        // Use runwAsync for full Unicode path support on Windows
+        if (typeof proc.runwAsync === "function") {
+          proc.runwAsync(args, args.length, observer);
+        } else {
+          proc.runAsync(args, args.length, observer);
+        }
       } catch (e) {
         reject(e);
       }
     });
+  }
+
+  async function waitForPdf(pdfPath, maxWaitMs = 4000) {
+    const step = 200;
+    const tries = Math.ceil(maxWaitMs / step);
+    for (let i = 0; i < tries; i++) {
+      if (await IOUtils.exists(pdfPath)) {
+        const stat = await IOUtils.stat(pdfPath);
+        if (stat && stat.size > 1024) {
+          return true;
+        }
+      }
+      await Zotero.Promise.delay(step);
+    }
+    return false;
+  }
+
+  async function htmlToPdf(htmlPath, pdfPath, explicitBrowserPath) {
+    const browserPath = findBrowser(explicitBrowserPath);
+    if (!browserPath) {
+      throw new Error("未找到 Edge / Chrome / Chromium。请在插件设置中指定浏览器路径，或将输出格式切换为 HTML。");
+    }
+
+    const fileUrl = pathToFileUrl(htmlPath);
+    const tmpProfile = Services.dirsvc.get("TmpD", Components.interfaces.nsIFile);
+    tmpProfile.append(`zbr_edge_${Date.now()}`);
+    if (!tmpProfile.exists()) {
+      tmpProfile.create(Components.interfaces.nsIFile.DIRECTORY_TYPE, 0o755);
+    }
+
+    const attempts = [
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--no-pdf-header-footer",
+        `--user-data-dir=${tmpProfile.path}`,
+        `--print-to-pdf=${pdfPath}`,
+        fileUrl,
+      ],
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--no-pdf-header-footer",
+        `--print-to-pdf=${pdfPath}`,
+        fileUrl,
+      ],
+      [
+        "--headless",
+        "--disable-gpu",
+        "--no-pdf-header-footer",
+        `--print-to-pdf=${pdfPath}`,
+        fileUrl,
+      ],
+    ];
 
     try {
-      tmpProfile.remove(true);
-    } catch (e) {}
+      for (const args of attempts) {
+        try {
+          await runBrowserOnce(browserPath, args);
+          if (await waitForPdf(pdfPath, 3500)) {
+            return pdfPath;
+          }
+        } catch (e) {
+          Zotero.debug(`[BilingualReflow] PDF export attempt warn: ${e}`);
+        }
+      }
+    } finally {
+      try {
+        tmpProfile.remove(true);
+      } catch (e) {}
+    }
 
-    if (!(await IOUtils.exists(pdfPath))) {
-      throw new Error("无头浏览器未能生成 PDF 文件，请检查浏览器路径或切换为 HTML 输出。");
-    }
-    const stat = await IOUtils.stat(pdfPath);
-    if (!stat || stat.size < 1024) {
-      throw new Error("生成的 PDF 文件为空，请重试。");
-    }
-    return pdfPath;
+    throw new Error("无头浏览器未能生成 PDF 文件，请检查设置中的浏览器路径或切换为 HTML 输出。");
   }
 
   return { findBrowser, htmlToPdf };

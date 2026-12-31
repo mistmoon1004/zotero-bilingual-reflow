@@ -30,15 +30,8 @@
   const FIELDS = [
     { id: "zbr-mode", key: "mode", type: "menulist", def: "cloud" },
     { id: "zbr-mineruApiToken", key: "mineruApiToken", type: "string", def: "" },
-    { id: "zbr-mineruApiBase", key: "mineruApiBase", type: "string", def: "https://mineru.net" },
-    { id: "zbr-mineruModelVersion", key: "mineruModelVersion", type: "menulist", def: "vlm" },
     { id: "zbr-mineruIsOcr", key: "mineruIsOcr", type: "bool", def: false },
     { id: "zbr-serverUrl", key: "serverUrl", type: "string", def: "http://127.0.0.1:8895" },
-    { id: "zbr-autoLaunch", key: "autoLaunch", type: "bool", def: true },
-    { id: "zbr-pythonPath", key: "pythonPath", type: "string", def: "" },
-    { id: "zbr-serverScriptPath", key: "serverScriptPath", type: "string", def: "" },
-    { id: "zbr-mineruPath", key: "mineruPath", type: "string", def: "" },
-    { id: "zbr-mineruTier", key: "mineruTier", type: "menulist", def: "flash" },
     { id: "zbr-translator", key: "translator", type: "menulist", def: "bing" },
     { id: "zbr-llmApiBase", key: "llmApiBase", type: "string", def: "https://api.deepseek.com/v1" },
     { id: "zbr-llmApiKey", key: "llmApiKey", type: "string", def: "" },
@@ -47,7 +40,6 @@
     { id: "zbr-targetLang", key: "targetLang", type: "string", def: "zh-CN" },
     { id: "zbr-outputFormat", key: "outputFormat", type: "menulist", def: "pdf" },
     { id: "zbr-fontSize", key: "fontSize", type: "int", def: 16 },
-    { id: "zbr-browserPath", key: "browserPath", type: "string", def: "" },
     { id: "zbr-renameToZh", key: "renameToZh", type: "bool", def: false },
   ];
 
@@ -380,7 +372,7 @@
     if (advToggle && advSection) {
       advToggle.addEventListener("click", () => {
         const hidden = advSection.classList.toggle("zbr-hidden");
-        advToggle.textContent = hidden ? "▶ 高级设置（通常无需修改）" : "▼ 高级设置";
+        advToggle.textContent = hidden ? "▶ 高级设置" : "▼ 高级设置";
       });
     }
 
@@ -388,6 +380,13 @@
     if (getTokenBtn) {
       getTokenBtn.addEventListener("command", () => {
         Zotero.launchURL("https://mineru.net/apiManage/token");
+      });
+    }
+
+    const getLocalScriptBtn = document.getElementById("zbr-getLocalScriptBtn");
+    if (getLocalScriptBtn) {
+      getLocalScriptBtn.addEventListener("command", () => {
+        Zotero.launchURL("https://github.com/mistmoon1004/zotero-bilingual-reflow/releases/latest");
       });
     }
 

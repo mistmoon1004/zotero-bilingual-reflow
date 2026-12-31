@@ -1,6 +1,31 @@
-/* Zotero Bilingual Reflow - Pure-JS Markdown Parser & Single-Column Bilingual HTML Renderer */
+/*
+ * Zotero Bilingual Reflow - Block-IR Markdown Parser & Single-Column HTML Renderer
+ * --------------------------------------------------------------------------------
+ * Clean 4-stage pipeline:
+ *   1. preprocessMarkdown()   Sanitize MinerU / PDF.js OCR artifacts & broken inline fractions
+ *   2. tokenizeBlocks()       Convert Markdown lines into typed Block IR nodes
+ *   3. normalizeBlockIR()     Cross-page paragraph stitching & math-fragment cleanup
+ *   4. renderHtml()           Render Block IR to responsive single-column bilingual HTML
+ */
 
 var ZBRRenderer = (function () {
+  // -------------------------------------------------------------------------
+  // Shared Regex Rules
+  // -------------------------------------------------------------------------
+
+  const NOISE_PARA_RE =
+    /^(\d+\s+of\s+\d+|Page\s+\d+|\[?https?:\/\/doi\.org\/|Provided proper attribution|\d+(?:st|nd|rd|th)\s+Conference on\s+|Proceedings of\s+|arXiv:\d{4}\.\d+)/i;
+
+  const SKIP_TRANSLATION_RE =
+    /^(Copyright:|Academic Editor:|Received:|Author Contributions:|Funding:|Data Availability|Conflicts of Interest:|Disclaimer\/|[∗*†‡]\s*(?:Equal contribution|Work performed|Corresponding author)|<sup>[∗*†‡]<\/sup>Equal contribution)/i;
+
+  const CAPTION_RE = /^(?:Figure|Fig\.|Table|Algorithm)\s+\d+[.:]/i;
+  const KNOWN_HEADING_RE = /^(Abstract|Highlights|References|Acknowledgments|Acknowledgements)$/i;
+
+  // -------------------------------------------------------------------------
+  // HTML & Inline Math Helpers
+  // -------------------------------------------------------------------------
+
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -38,12 +63,17 @@ var ZBRRenderer = (function () {
     return styleInlineMathVars(esc);
   }
 
+  // -------------------------------------------------------------------------
+  // Stage 1: Preprocess Markdown
+  // -------------------------------------------------------------------------
+
   function preprocessMarkdown(mdText) {
     let s = String(mdText || "");
     s = s.replace(/<details>[\s\S]*?<\/details>/gi, "");
     s = s.replace(/<small><span[^>]*docvortex-page-footnote[^>]*>[\s\S]*?<\/span><\/small>/gi, "");
     s = s.replace(/<\/?u>/gi, "");
     s = s.replace(/\[?https?:\/\/doi\.org\/[^\s)\]]+\]?(?:\([^)]+\))?/gi, " ");
+    // Normalize OCR stacked fraction artifacts (e.g. "√dk 1 ." -> "1/√d_k.")
     s = s.replace(/√([A-Za-z_]+)\s*\.\s*1\b/g, "1/√$1.");
     s = s.replace(/√([A-Za-z_]+)\s+1\s*\./g, "1/√$1.");
     s = s.replace(/√([A-Za-z_]+)\s+1\b/g, "1/√$1");
@@ -58,13 +88,31 @@ var ZBRRenderer = (function () {
     return s;
   }
 
-  function parseMarkdownBlocks(mdText) {
-    const cleaned = preprocessMarkdown(mdText);
-    const lines = cleaned.split(/\r?\n/);
+  // -------------------------------------------------------------------------
+  // Stage 2: Tokenize Markdown Lines into Block IR
+  // -------------------------------------------------------------------------
+
+  function isFormulaLikeLine(text) {
+    const s = text.trim();
+    if (!s || s.length > 130) return false;
+    // Count ordinary English prose words (>= 3 letters, excluding common math function names)
+    const proseWords = (s.match(/\b[A-Za-z]{3,}\b/g) || []).filter(
+      (w) => !/^(?:softmax|max|min|log|exp|sin|cos|tan|arg|lim|sum|dim|mod|Concat|Attention|MultiHead|FFN|head|LayerNorm|Sublayer|ReLU|pos|where|and|for)$/i.test(w)
+    );
+    if (proseWords.length >= 4) return false;
+    if (s.includes("=") && /[()[\]√∑∏∫∈≤≥×/]/.test(s)) return true;
+    if (/^[√∑∏∫)\]}]|^\)\s*[A-Za-z]\s*\(\d+\)$/.test(s)) return true;
+    if (/^[A-Za-z0-9_(),\s√^*/+-]+\(\d+\)$/.test(s) && /[=√()[\]]/.test(s)) return true;
+    return false;
+  }
+
+  function tokenizeBlocks(cleanedMd) {
+    const lines = cleanedMd.split(/\r?\n/);
     const blocks = [];
     let i = 0;
     const n = lines.length;
     let inReferences = false;
+    let seenBodyHeading = false;
 
     while (i < n) {
       const line = lines[i].trimEnd();
@@ -74,7 +122,7 @@ var ZBRRenderer = (function () {
         continue;
       }
 
-      // Display math: $$ ... $$
+      // 1. Display math block: $$ ... $$
       if (stripped.startsWith("$$")) {
         const eqLines = [line];
         if (stripped.endsWith("$$") && stripped.length > 4) {
@@ -95,30 +143,25 @@ var ZBRRenderer = (function () {
         continue;
       }
 
-      // Headings
+      // 2. Markdown headings: # ... ####
       const mh = stripped.match(/^(#{1,4})\s+(.*)$/);
       if (mh) {
         const level = mh[1].length;
         const htext = mh[2].trim();
         if (htext.includes("=") && /[()[\]∑∏∫∈≤≥]/.test(htext) && !/^\d+(?:\.\d+)*\.?\s/.test(htext)) {
           blocks.push({ kind: "equation", text: htext });
-          i++;
-          continue;
-        }
-        if (htext.includes("@") || /<sup>[∗*†‡]<\/sup>/.test(htext)) {
+        } else if (htext.includes("@") || /<sup>[∗*†‡]<\/sup>/.test(htext)) {
           blocks.push({ kind: "meta", text: htext, skip_tr: true });
-          i++;
-          continue;
+        } else {
+          if (level >= 2) seenBodyHeading = true;
+          if (/^references$/i.test(htext.replace(/\*/g, "").trim())) inReferences = true;
+          blocks.push({ kind: "heading", level, text: htext, skip_tr: inReferences });
         }
-        if (/^references$/i.test(htext.replace(/\*/g, "").trim())) {
-          inReferences = true;
-        }
-        blocks.push({ kind: "heading", level, text: htext, skip_tr: inReferences });
         i++;
         continue;
       }
 
-      // Image: ![alt](src)
+      // 3. Markdown image: ![alt](src)
       const mi = stripped.match(/^!\[(.*?)\]\((.*?)\)$/);
       if (mi) {
         blocks.push({ kind: "image", alt: mi[1], src: mi[2].trim() });
@@ -126,7 +169,7 @@ var ZBRRenderer = (function () {
         continue;
       }
 
-      // HTML table (handle both single-line <table>...</table> and multi-line tables)
+      // 4. HTML table (supports both single-line <table>...</table> and multi-line)
       if (stripped.toLowerCase().startsWith("<table")) {
         const tLines = [line];
         i++;
@@ -144,7 +187,7 @@ var ZBRRenderer = (function () {
         continue;
       }
 
-      // Bullet item
+      // 5. Bullet list item
       const mb = stripped.match(/^([-*•])\s+(.*)$/);
       if (mb) {
         const bLines = [mb[2].trim()];
@@ -157,7 +200,7 @@ var ZBRRenderer = (function () {
         continue;
       }
 
-      // Paragraph
+      // 6. Regular paragraph / caption / pipe table / implicit heading
       const pLines = [stripped];
       i++;
       while (i < n) {
@@ -169,68 +212,115 @@ var ZBRRenderer = (function () {
       const text = pLines.join(" ");
       const cleanCmp = text.replace(/\*/g, "").trim();
 
-      if (/^(\d+\s+of\s+\d+|Page\s+\d+|\[?https?:\/\/doi\.org\/|Provided proper attribution|\d+(?:st|nd|rd|th)\s+Conference on\s+|Proceedings of\s+|arXiv:\d{4}\.\d+)/i.test(cleanCmp)) {
-        continue;
-      }
-      if (cleanCmp.toLowerCase() === "image content" || cleanCmp.toLowerCase() === "article") {
-        continue;
-      }
+      if (NOISE_PARA_RE.test(cleanCmp)) continue;
+      if (cleanCmp.toLowerCase() === "image content" || cleanCmp.toLowerCase() === "article") continue;
+
       if ((text.match(/\|/g) || []).length >= 4 && text.includes("---")) {
         blocks.push({ kind: "pipe_table", text });
         continue;
       }
       if (/^references$/i.test(cleanCmp)) {
         inReferences = true;
+        seenBodyHeading = true;
         blocks.push({ kind: "heading", level: 2, text: cleanCmp, skip_tr: false });
         continue;
       }
-      if (cleanCmp.includes("@") && !inReferences) {
+      if (KNOWN_HEADING_RE.test(cleanCmp)) {
+        seenBodyHeading = true;
+        if (/^references$/i.test(cleanCmp)) inReferences = true;
+        blocks.push({ kind: "heading", level: 2, text: cleanCmp, skip_tr: false });
+        continue;
+      }
+      // Everything between the paper title (H1) and Abstract/first section heading is author/affiliation metadata
+      if ((!seenBodyHeading && blocks.some((b) => b.kind === "heading" && b.level === 1) && cleanCmp.length < 180) || (cleanCmp.includes("@") && !inReferences)) {
         blocks.push({ kind: "meta", text, skip_tr: true });
         continue;
       }
+      if (!inReferences && isFormulaLikeLine(cleanCmp)) {
+        blocks.push({ kind: "equation", text });
+        continue;
+      }
 
-      const skipTr =
-        inReferences ||
-        /^(Copyright:|Academic Editor:|Received:|Author Contributions:|Funding:|Data Availability|Conflicts of Interest:|Disclaimer\/|†Work performed|‡Work performed|<sup>[∗*†‡]<\/sup>Equal contribution)/i.test(cleanCmp);
-
-      if (/^(Figure|Fig\.|Table|Algorithm)\s+\d+[.:]/i.test(cleanCmp)) {
+      const skipTr = inReferences || SKIP_TRANSLATION_RE.test(cleanCmp);
+      if (CAPTION_RE.test(cleanCmp)) {
         blocks.push({ kind: "caption", text, skip_tr: inReferences });
-      } else if (/^(Abstract|Highlights|References|Acknowledgments)$/i.test(cleanCmp)) {
-        if (/^references$/i.test(cleanCmp)) inReferences = true;
-        blocks.push({ kind: "heading", level: 2, text: cleanCmp, skip_tr: false });
       } else if (cleanCmp.length < 120 && /^\d+(?:\.\d+)*\.?\s+[A-Z]/.test(cleanCmp) && !cleanCmp.endsWith(".") && !inReferences) {
+        seenBodyHeading = true;
         const dots = (cleanCmp.match(/\./g) || []).length;
-        const level = dots >= 2 ? 3 : 2;
-        blocks.push({ kind: "heading", level, text: cleanCmp, skip_tr: false });
+        blocks.push({ kind: "heading", level: dots >= 2 ? 3 : 2, text: cleanCmp, skip_tr: false });
       } else {
         blocks.push({ kind: "paragraph", text, skip_tr: skipTr });
       }
     }
 
-    // Stitch cross-page broken paragraphs
-    const stitched = [];
+    return blocks;
+  }
+
+  // -------------------------------------------------------------------------
+  // Stage 3: Normalize Block IR (Cross-page stitch & math-fragment merge)
+  // -------------------------------------------------------------------------
+
+  function normalizeBlockIR(blocks) {
+    const out = [];
     for (const blk of blocks) {
-      if (
-        stitched.length &&
-        stitched[stitched.length - 1].kind === "paragraph" &&
-        blk.kind === "paragraph" &&
-        !stitched[stitched.length - 1].skip_tr &&
-        !blk.skip_tr
-      ) {
-        const prevT = stitched[stitched.length - 1].text.trimEnd();
+      const prev = out.length ? out[out.length - 1] : null;
+
+      // Pass A: Stitch paragraphs broken across page breaks
+      if (prev && prev.kind === "paragraph" && blk.kind === "paragraph" && !prev.skip_tr && !blk.skip_tr) {
+        const prevT = prev.text.trimEnd();
         const currT = blk.text.trimStart();
         if (prevT && currT && !/[.?!:;"”]$/.test(prevT) && /^[a-z]/.test(currT)) {
-          stitched[stitched.length - 1].text =
+          prev.text =
             prevT.endsWith("-") && !prevT.endsWith(" -")
               ? prevT.slice(0, -1) + currT
               : `${prevT} ${currT}`;
           continue;
         }
       }
-      stitched.push(blk);
+
+      // Pass B: Merge short broken inline math-dimension fragments (e.g. "i ∈ Rdmodel×dk")
+      if (prev && blk.kind === "paragraph" && blk.text.length < 45 && /[∈×≤≥]/.test(blk.text)) {
+        if (prev.kind === "paragraph") {
+          prev.text = `${prev.text.trimEnd()} ${blk.text.trimStart()}`;
+          continue;
+        }
+        if (prev.kind === "equation") {
+          continue;
+        }
+      }
+
+      // Pass C: Merge consecutive plain-text equation fragments (from PDF.js extraction) into one equation card
+      if (prev && prev.kind === "equation" && !prev.text.startsWith("$$")) {
+        if (blk.kind === "equation" && !blk.text.startsWith("$$")) {
+          prev.text = `${prev.text.trimEnd()} ${blk.text.trimStart()}`;
+          continue;
+        }
+        // Trailing short math fragment directly after a plain-text equation (e.g. "i , KWK i , VWV i)")
+        if (
+          blk.kind === "paragraph" &&
+          blk.text.length < 36 &&
+          /[)\]},=]/.test(blk.text) &&
+          !(blk.text.match(/\b[a-z]{4,}\b/g) || []).length
+        ) {
+          prev.text = `${prev.text.trimEnd()} ${blk.text.trimStart()}`;
+          continue;
+        }
+      }
+
+      out.push(blk);
     }
-    return stitched;
+    return out;
   }
+
+  function parseMarkdownBlocks(mdText) {
+    const cleaned = preprocessMarkdown(mdText);
+    const rawBlocks = tokenizeBlocks(cleaned);
+    return normalizeBlockIR(rawBlocks);
+  }
+
+  // -------------------------------------------------------------------------
+  // Stage 4: Render Block IR to Responsive Single-Column Bilingual HTML
+  // -------------------------------------------------------------------------
 
   function renderPipeTable(raw) {
     const rowsRaw = raw.trim().replace(/^\||\|$/g, "").split(/\|\s*\|/).map((r) => r.trim()).filter(Boolean);
@@ -260,54 +350,58 @@ var ZBRRenderer = (function () {
     return "";
   }
 
-  function renderHtml(title, blocks, imageMap = {}, opts = {}) {
-    const fontSize = Number(opts.fontSize || 16) || 16;
-    const katexBase = (opts.katexBase || "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist").replace(/\/+$/, "");
-    const autoRenderUrl = opts.katexBase ? `${katexBase}/auto-render.min.js` : `${katexBase}/contrib/auto-render.min.js`;
-    const parts = [];
-
-    for (const blk of blocks) {
-      if (blk.kind === "equation") {
-        parts.push(`<div class="eq-card">${escapeHtmlKeepMath(blk.text.trim())}</div>`);
-      } else if (blk.kind === "image") {
+  function renderBlock(blk, imageMap) {
+    switch (blk.kind) {
+      case "equation":
+        return `<div class="eq-card">${escapeHtmlKeepMath(blk.text.trim())}</div>`;
+      case "image": {
         const src = resolveImage(blk.src, imageMap);
-        if (!src) continue;
+        if (!src) return "";
         const isFormula = (blk.alt || "").toLowerCase().includes("formula");
-        if (isFormula) {
-          parts.push(`<div class="eq-card"><img src="${src}" alt="Formula" /></div>`);
-        } else {
-          parts.push(`<div class="figure-box"><img src="${src}" alt="${escapeHtml(blk.alt || "Figure")}" /></div>`);
-        }
-      } else if (blk.kind === "html_raw") {
-        parts.push(`<div class="table-wrap">${blk.text}</div>`);
-      } else if (blk.kind === "pipe_table") {
-        parts.push(renderPipeTable(blk.text));
-      } else if (blk.kind === "meta") {
-        parts.push(`<div class="meta-line">${escapeHtmlKeepMath(blk.text)}</div>`);
-      } else if (blk.kind === "heading") {
+        return isFormula
+          ? `<div class="eq-card"><img src="${src}" alt="Formula" /></div>`
+          : `<div class="figure-box"><img src="${src}" alt="${escapeHtml(blk.alt || "Figure")}" /></div>`;
+      }
+      case "html_raw":
+        return `<div class="table-wrap">${blk.text}</div>`;
+      case "pipe_table":
+        return renderPipeTable(blk.text);
+      case "meta":
+        return `<div class="meta-line">${escapeHtmlKeepMath(blk.text)}</div>`;
+      case "heading": {
         const lvl = blk.level || 2;
         const tag = lvl === 1 ? "h1" : lvl === 2 ? "h2" : lvl === 3 ? "h3" : "h4";
         const cls = lvl === 1 ? "paper-title" : `sec-heading sec-h${Math.min(4, lvl)}`;
         const zhCls = lvl === 1 ? "title-zh" : "heading-zh";
         const en = escapeHtmlKeepMath(blk.text);
         const zh = blk.zh ? `<div class="${zhCls} zh-block">${escapeHtmlKeepMath(blk.zh)}</div>` : "";
-        parts.push(`<${tag} class="${cls}"><span class="en-block">${en}</span>${zh}</${tag}>`);
-      } else if (blk.kind === "bullet") {
+        return `<${tag} class="${cls}"><span class="en-block">${en}</span>${zh}</${tag}>`;
+      }
+      case "bullet": {
         const en = escapeHtmlKeepMath(blk.text);
         const zh = blk.zh ? `<div class="para-zh zh-block">• ${escapeHtmlKeepMath(blk.zh)}</div>` : "";
-        parts.push(`<div class="bullet-pair"><div class="para-en en-block">• ${en}</div>${zh}</div>`);
-      } else if (blk.kind === "caption") {
+        return `<div class="bullet-pair"><div class="para-en en-block">• ${en}</div>${zh}</div>`;
+      }
+      case "caption": {
         const en = escapeHtmlKeepMath(blk.text);
         const zh = blk.zh ? `<div class="caption-zh zh-block">${escapeHtmlKeepMath(blk.zh)}</div>` : "";
-        parts.push(`<div class="caption-pair"><div class="caption-en en-block">${en}</div>${zh}</div>`);
-      } else {
+        return `<div class="caption-pair"><div class="caption-en en-block">${en}</div>${zh}</div>`;
+      }
+      default: {
         const en = escapeHtmlKeepMath(blk.text);
         const zh = blk.zh ? `<div class="para-zh zh-block">${escapeHtmlKeepMath(blk.zh)}</div>` : "";
-        parts.push(`<div class="para-pair"><div class="para-en en-block">${en}</div>${zh}</div>`);
+        return `<div class="para-pair"><div class="para-en en-block">${en}</div>${zh}</div>`;
       }
     }
+  }
 
+  function renderHtml(title, blocks, imageMap = {}, opts = {}) {
+    const fontSize = Number(opts.fontSize || 16) || 16;
+    const katexBase = (opts.katexBase || "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist").replace(/\/+$/, "");
+    const autoRenderUrl = opts.katexBase ? `${katexBase}/auto-render.min.js` : `${katexBase}/contrib/auto-render.min.js`;
+    const bodyHtml = blocks.map((b) => renderBlock(b, imageMap)).filter(Boolean).join("\n");
     const escTitle = escapeHtml(title);
+
     return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -348,8 +442,8 @@ var ZBRRenderer = (function () {
   [data-theme="dark"] .eq-card img { filter: invert(0.92); mix-blend-mode: normal; }
   .caption-pair { margin: 10px 0 24px; font-size: 0.88em; color: var(--muted); line-height: 1.6; }
   .caption-zh { margin-top: 4px; color: var(--zh-text); text-decoration: underline dotted var(--zh-dot); text-underline-offset: 5px; }
-  .figure-box { margin: 24px 0 10px; text-align: center; }
-  .figure-box img { max-width: 100%; height: auto; border-radius: 6px; }
+  .figure-box { margin: 20px 0 10px; text-align: center; }
+  .figure-box img { max-width: 100%; max-height: 440px; width: auto; height: auto; object-fit: contain; border-radius: 6px; }
   .table-wrap { margin: 18px 0 22px; overflow-x: auto; }
   .table-wrap table { width: 100%; border-collapse: collapse; font-size: 0.88em; }
   .table-wrap th, .table-wrap td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
@@ -360,6 +454,7 @@ var ZBRRenderer = (function () {
     body { background: #fff; font-size: 10.5pt; }
     .toolbar { display: none !important; }
     .container { margin: 0; padding: 0; max-width: 100%; }
+    .figure-box img { max-height: 120mm; width: auto; max-width: 100%; }
     .para-pair, .bullet-pair, .figure-box, .eq-card { break-inside: avoid; }
     .eq-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
@@ -381,7 +476,7 @@ var ZBRRenderer = (function () {
   </div>
 </div>
 <div class="container">
-${parts.join("\n")}
+${bodyHtml}
 </div>
 <script src="${katexBase}/katex.min.js"></script>
 <script src="${autoRenderUrl}"></script>
@@ -406,5 +501,11 @@ ${parts.join("\n")}
 </html>`;
   }
 
-  return { preprocessMarkdown, parseMarkdownBlocks, renderHtml };
+  return {
+    preprocessMarkdown,
+    tokenizeBlocks,
+    normalizeBlockIR,
+    parseMarkdownBlocks,
+    renderHtml,
+  };
 })();

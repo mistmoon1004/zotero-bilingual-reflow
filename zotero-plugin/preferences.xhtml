@@ -80,8 +80,8 @@
       <html:label>解析方式</html:label>
       <menulist id="zbr-mode">
         <menupopup>
-          <menuitem value="cloud" label="云端解析（免部署，推荐）" />
-          <menuitem value="local" label="本地后端（自部署）" />
+          <menuitem value="cloud" label="云端 MinerU（免部署，推荐）" />
+          <menuitem value="local" label="本地后端（自部署/离线）" />
         </menupopup>
       </menulist>
     </html:div>
@@ -106,6 +106,7 @@
         <html:input id="zbr-serverUrl" type="text" placeholder="http://127.0.0.1:8895" />
       </html:div>
       <html:div class="zbr-actions">
+        <button id="zbr-getLocalScriptBtn" label="下载本地一键启动包" />
         <button id="zbr-testLocalBtn" label="测试连接" />
         <html:span id="zbr-localStatus" class="zbr-status"></html:span>
       </html:div>
@@ -175,8 +176,8 @@
     </html:div>
   </html:div>
 
-  <!-- Collapsible Advanced Settings -->
-  <html:div id="zbr-adv-toggle" class="zbr-adv-toggle">▶ 高级设置（通常无需修改）</html:div>
+  <!-- Collapsible Advanced Settings (only 5 practical options) -->
+  <html:div id="zbr-adv-toggle" class="zbr-adv-toggle">▶ 高级设置</html:div>
   <html:div id="zbr-adv-section" class="zbr-card zbr-hidden">
     <html:div class="zbr-row">
       <html:label for="zbr-targetLang">目标语言</html:label>
@@ -187,54 +188,12 @@
       <html:input id="zbr-fontSize" type="number" min="12" max="24" placeholder="16" />
     </html:div>
     <html:div class="zbr-row">
-      <html:label>云端模型</html:label>
-      <menulist id="zbr-mineruModelVersion">
-        <menupopup>
-          <menuitem value="vlm" label="vlm" />
-          <menuitem value="pipeline" label="pipeline" />
-        </menupopup>
-      </menulist>
-    </html:div>
-    <html:div class="zbr-row">
-      <html:label for="zbr-mineruApiBase">MinerU API 地址</html:label>
-      <html:input id="zbr-mineruApiBase" type="text" placeholder="https://mineru.net" />
-    </html:div>
-    <html:div class="zbr-row">
       <html:label for="zbr-customPrompt">自定义 Prompt</html:label>
       <html:textarea id="zbr-customPrompt" rows="2" placeholder="留空使用默认学术翻译提示词"></html:textarea>
     </html:div>
-    <html:div class="zbr-row">
-      <html:label for="zbr-browserPath">浏览器路径</html:label>
-      <html:input id="zbr-browserPath" type="text" placeholder="留空自动检测 Edge / Chrome" />
-    </html:div>
-    <html:div class="zbr-row">
-      <html:label for="zbr-pythonPath">Python 路径</html:label>
-      <html:input id="zbr-pythonPath" type="text" placeholder="本地模式自动拉起用（可选）" />
-    </html:div>
-    <html:div class="zbr-row">
-      <html:label for="zbr-serverScriptPath">server.py 路径</html:label>
-      <html:input id="zbr-serverScriptPath" type="text" placeholder="本地模式自动拉起用（可选）" />
-    </html:div>
-    <html:div class="zbr-row">
-      <html:label for="zbr-mineruPath">MinerU CLI 路径</html:label>
-      <html:input id="zbr-mineruPath" type="text" placeholder="留空自动检测" />
-    </html:div>
-    <html:div class="zbr-row">
-      <html:label>本地解析档位</html:label>
-      <menulist id="zbr-mineruTier">
-        <menupopup>
-          <menuitem value="flash" label="flash" />
-          <menuitem value="standard" label="standard" />
-        </menupopup>
-      </menulist>
-    </html:div>
     <html:label class="zbr-check">
       <html:input id="zbr-mineruIsOcr" type="checkbox" />
-      <html:span>强制 OCR（扫描版 PDF）</html:span>
-    </html:label>
-    <html:label class="zbr-check">
-      <html:input id="zbr-autoLaunch" type="checkbox" />
-      <html:span>本地服务未启动时自动拉起</html:span>
+      <html:span>强制 OCR（仅扫描版 PDF 需要）</html:span>
     </html:label>
     <html:label class="zbr-check">
       <html:input id="zbr-renameToZh" type="checkbox" />

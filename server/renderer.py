@@ -291,24 +291,94 @@ class Translator:
             print(f"  [LLM translate warn] {e}")
         return ""
 
-    def _translate_bing(self, text: str) -> str:
+    def _translate_bing_batch(self, texts: List[str]) -> Optional[List[str]]:
         try:
             r = requests.post(
                 "https://edge.microsoft.com/translate/translatetext",
                 params={"from": "", "to": to_bing_lang(self.target_lang), "isEnterpriseClient": "false"},
                 headers={"Content-Type": "application/json", "User-Agent": EDGE_UA},
-                json=[text],
-                timeout=15,
+                json=texts,
+                timeout=25,
             )
             r.raise_for_status()
             data = r.json()
-            if isinstance(data, list) and data:
-                trs = data[0].get("translations") or []
-                if trs and trs[0].get("text"):
-                    return str(trs[0]["text"]).strip()
+            if isinstance(data, list) and len(data) == len(texts):
+                return [str((item.get("translations") or [{}])[0].get("text") or "").strip() for item in data]
         except Exception as e:
-            print(f"  [Bing warn] {e}")
-        return ""
+            print(f"  [Bing batch warn] {e}")
+        return None
+
+    def _translate_bing(self, text: str) -> str:
+        res = self._translate_bing_batch([text])
+        return res[0] if res else ""
+
+    def translate_blocks_fast(self, blocks: List[Dict], academic_heading_zh: Dict[str, str]):
+        """Batch-translate with Bing (up to 12 segments/3800 chars per request) or 4-way concurrent LLM."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        pending = []
+        for b in blocks:
+            clean_h = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", b["text"].strip()).strip().lower()
+            if b["kind"] == "heading" and self.target_lang.lower().startswith("zh") and clean_h in academic_heading_zh:
+                prefix = b["text"].strip()[: len(b["text"].strip()) - len(re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", b["text"].strip()))]
+                b["zh"] = f"{prefix}{academic_heading_zh[clean_h]}"
+                continue
+            trimmed = b["text"].strip()
+            if not trimmed:
+                b["zh"] = ""
+                continue
+            protected, store = protect_inline_math(trimmed)
+            key = self._cache_key(protected)
+            if key in self.cache:
+                b["zh"] = restore_inline_math(self.cache[key], store)
+                continue
+            pending.append((b, protected, store, key))
+
+        if not pending:
+            return
+
+        if self.provider in {"", "bing"}:
+            batches = []
+            cur, cur_chars = [], 0
+            for job in pending:
+                ln = len(job[1])
+                if len(cur) >= 12 or (cur and cur_chars + ln > 3800):
+                    batches.append(cur)
+                    cur, cur_chars = [], 0
+                cur.append(job)
+                cur_chars += ln
+            if cur:
+                batches.append(cur)
+
+            for bi, batch in enumerate(batches, 1):
+                print(f"      [Bing batch {bi}/{len(batches)}] {len(batch)} segments...")
+                res = self._translate_bing_batch([j[1] for j in batch])
+                if res and len(res) == len(batch):
+                    for (b, _, store, key), raw in zip(batch, res):
+                        zh_prot = re.sub(r"</?g(?:\s+[^>]*)?>", "", raw, flags=re.I)
+                        zh_prot = re.sub(r"\s*\n\s*", "", zh_prot).strip()
+                        if zh_prot:
+                            self.cache[key] = zh_prot
+                            b["zh"] = restore_inline_math(zh_prot, store)
+                        else:
+                            b["zh"] = ""
+                else:
+                    for b, protected, store, key in batch:
+                        b["zh"] = self.translate_with_math(b["text"])
+        else:
+            def _worker(job):
+                b, protected, store, key = job
+                zh_prot = self._translate_openai(protected) or self._translate_bing(protected)
+                zh_prot = re.sub(r"</?g(?:\s+[^>]*)?>", "", zh_prot, flags=re.I)
+                zh_prot = re.sub(r"\s*\n\s*", "", zh_prot).strip()
+                if zh_prot:
+                    self.cache[key] = zh_prot
+                    b["zh"] = restore_inline_math(zh_prot, store)
+                else:
+                    b["zh"] = ""
+
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                list(ex.map(_worker, pending))
 
 
 # ---------------------------------------------------------------------------
@@ -433,7 +503,7 @@ def parse_markdown_blocks(md_text: str) -> List[Dict]:
             "@" in clean_cmp
             or re.match(
                 r"^(Copyright:|Academic Editor:|Received:|Author Contributions:|Funding:|"
-                r"Data Availability|Conflicts of Interest:|Disclaimer/|†Work performed|‡Work performed|"
+                r"Data Availability|Conflicts of Interest:|Disclaimer/|[∗*†‡]\s*(?:Equal contribution|Work performed|Corresponding author)|"
                 r"<sup>[∗*†‡]</sup>Equal contribution)",
                 clean_cmp,
                 re.I,
@@ -989,8 +1059,8 @@ def render_bilingual_html(
     text-decoration: underline dotted var(--zh-dot);
     text-underline-offset: 5px;
   }}
-  .figure-box {{ margin: 24px 0 10px; text-align: center; }}
-  .figure-box img {{ max-width: 100%; height: auto; border-radius: 6px; }}
+  .figure-box {{ margin: 20px 0 10px; text-align: center; }}
+  .figure-box img {{ max-width: 100%; max-height: 440px; width: auto; height: auto; object-fit: contain; border-radius: 6px; }}
   .table-wrap {{ margin: 18px 0 22px; overflow-x: auto; }}
   .table-wrap table {{ width: 100%; border-collapse: collapse; font-size: 0.88em; }}
   .table-wrap th, .table-wrap td {{ border: 1px solid var(--border); padding: 7px 10px; text-align: left; }}
@@ -1001,6 +1071,7 @@ def render_bilingual_html(
     body {{ background: #fff; font-size: 10.5pt; }}
     .toolbar {{ display: none !important; }}
     .container {{ margin: 0; padding: 0; max-width: 100%; }}
+    .figure-box img {{ max-height: 120mm; width: auto; max-width: 100%; }}
     .para-pair, .bullet-pair, .figure-box, .eq-card {{ break-inside: avoid; }}
     .eq-card {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   }}
@@ -1120,14 +1191,7 @@ def main():
         llm_model=args.llm_model,
         target_lang=args.target_lang,
     )
-    for idx, b in enumerate(translatable, 1):
-        print(f"      ({idx}/{len(translatable)}) {b['text'][:48]}...")
-        clean_h = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", b["text"].strip()).strip().lower()
-        if b["kind"] == "heading" and args.target_lang.lower().startswith("zh") and clean_h in ACADEMIC_HEADING_ZH:
-            prefix = b["text"].strip()[: len(b["text"].strip()) - len(re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", b["text"].strip()))]
-            b["zh"] = f"{prefix}{ACADEMIC_HEADING_ZH[clean_h]}"
-        else:
-            b["zh"] = translator.translate_with_math(b["text"])
+    translator.translate_blocks_fast(translatable, ACADEMIC_HEADING_ZH)
     translator.save_cache()
 
     print(f"[2/2] Rendering Bilingual Reflow HTML -> {out_path}")

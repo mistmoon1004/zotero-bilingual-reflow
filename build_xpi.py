@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Package zotero-plugin/ into a distributable .xpi file in dist/."""
+"""Package zotero-plugin/ into dist/*.xpi and local backend into dist/local-server.zip."""
 
 import json
 import zipfile
@@ -11,7 +11,7 @@ PLUGIN_DIR = ROOT / "zotero-plugin"
 DIST_DIR = ROOT / "dist"
 
 
-def build() -> Path:
+def build_xpi() -> Path:
     manifest = json.loads((PLUGIN_DIR / "manifest.json").read_text(encoding="utf-8"))
     version = manifest.get("version", "1.0.0")
     DIST_DIR.mkdir(parents=True, exist_ok=True)
@@ -28,5 +28,28 @@ def build() -> Path:
     return xpi_path
 
 
+def build_local_server_zip() -> Path:
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    zip_path = DIST_DIR / "local-server.zip"
+    include_files = [
+        "server/server.py",
+        "server/renderer.py",
+        "server/requirements.txt",
+        "server/config.example.json",
+        "scripts/start_server.bat",
+        "scripts/start_server.sh",
+        "scripts/install.bat",
+        "scripts/install.sh",
+    ]
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel in include_files:
+            fp = ROOT / rel
+            if fp.exists():
+                zf.write(fp, arcname=rel)
+    print(f"Built Local Server ZIP: {zip_path} ({zip_path.stat().st_size:,} bytes)")
+    return zip_path
+
+
 if __name__ == "__main__":
-    build()
+    build_xpi()
+    build_local_server_zip()
