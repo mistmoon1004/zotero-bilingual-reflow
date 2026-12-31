@@ -32,8 +32,7 @@ if [ -n "$UV_BIN" ]; then
   fi
   if ! command -v mineru >/dev/null 2>&1 && [ ! -x ".venv/bin/mineru" ]; then
     echo "[4/4] Installing MinerU CLI (first run may take a few minutes)..."
-    "$UV_BIN" pip install --python .venv/bin/python "mineru[core]" --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
-      || "$UV_BIN" pip install --python .venv/bin/python mineru --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+    "$UV_BIN" pip install --python .venv/bin/python mineru --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
       || "$UV_BIN" pip install --python .venv/bin/python mineru
   fi
 else

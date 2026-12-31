@@ -45,7 +45,14 @@ def build_local_server_zip() -> Path:
         for rel in include_files:
             fp = ROOT / rel
             if fp.exists():
-                zf.write(fp, arcname=rel)
+                if fp.suffix.lower() == ".bat":
+                    raw = fp.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+                    zf.writestr(rel, raw)
+                elif fp.suffix.lower() == ".sh":
+                    raw = fp.read_bytes().replace(b"\r\n", b"\n")
+                    zf.writestr(rel, raw)
+                else:
+                    zf.write(fp, arcname=rel)
     print(f"Built Local Server ZIP: {zip_path} ({zip_path.stat().st_size:,} bytes)")
     return zip_path
 
